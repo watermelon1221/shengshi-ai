@@ -166,6 +166,8 @@ function allTasks() {
 }
 function drawTaskCards() {
   window.ExperienceHero?.render(selectedCategory);
+  const current = taskInfo();
+  $('heroExperience').textContent = current ? '自由体验 · ' + current.name : '自由体验';
   $('taskGrid').replaceChildren();
   const list = allTasks().filter(task => selectedCategory === 'all' || (task.category || '视觉智能') === selectedCategory);
   $('taskCount').textContent = String(list.length).padStart(2,'0');
@@ -666,7 +668,14 @@ function updateSamples() {
   $('samplesRow').replaceChildren(title);
   choices.forEach(([file, name]) => {
     const button = document.createElement('button'); button.className = 'sample-button'; button.dataset.sample = file;
-    const img = document.createElement('img'); img.src = '/static/samples/' + file; img.alt = ''; img.width = 26; img.height = 26;
+    const img = document.createElement('img'); img.alt = ''; img.width = 26; img.height = 26;
+    img.onerror = () => {
+      // A previous task's thumbnail can finish after the student switches tasks.
+      if (!button.isConnected) return;
+      button.remove();
+      if (!$('samplesRow').querySelector('button')) title.textContent = '没有本机示例图，请选择一张可用的图片。';
+    };
+    img.src = '/static/samples/' + file;
     button.append(img, document.createTextNode(name));
     button.addEventListener('click', () => loadSample(file));
     $('samplesRow').append(button);
@@ -992,15 +1001,22 @@ $('threshold').addEventListener('input',()=>{$('thresholdValue').textContent=$('
 $('downloadButton').addEventListener('click',()=>{if(!currentResult)return;const link=document.createElement('a');link.href=currentResult.image;link.download=`省实AI-${currentResult.task_name}-${Date.now()}.jpg`;document.body.append(link);link.click();link.remove();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
 window.addEventListener('pagehide',()=>{stopCamera();if(previewUrl)URL.revokeObjectURL(previewUrl);});
+$('heroCourses').addEventListener('click', () => {
+  if (navigate('courses') === false || $('coursesPage').hidden) return;
+  window.Courses.openOverview();
+});
 selectTask('surf');
 async function checkHealth(){
   try{
     const response=await fetch('/api/health',{signal:AbortSignal.timeout(5000)});if(!response.ok)throw new Error();
     const health=await response.json();tasks=health.tasks;
+    if(health.version) $('appVersion').textContent='v'+health.version;
+    window.SurfExperience?.setTrackingAvailable(tasks.find(t => t.id === 'surf')?.ready !== false);
     const available=health.tasks.filter(task=>task.implemented!==false).length,pending=health.tasks.length-available;
     $('systemStatus').innerHTML='<i></i>';$('systemStatus').append(document.createTextNode(`本地运行 · ${health.ready_count}/${available} 就绪${pending?` · ${pending} 项待开放`:''}`));$('systemStatus').classList.remove('failed');
     drawTaskCards();updateInferButton();
   }catch{
+    window.SurfExperience?.setTrackingAvailable(null);
     $('systemStatus').innerHTML='<i></i>';$('systemStatus').append(document.createTextNode('服务未连接'));$('systemStatus').classList.add('failed');
   }
 }

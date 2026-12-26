@@ -5,3 +5,51 @@
 @media(max-width:1150px){.surf-layout{grid-template-columns:minmax(0,1fr) 225px}.surf-controls{padding:17px 13px}.surf-local-tag{display:none}.surf-heading{padding:22px}.surf-hud{left:16px;right:14px}.surf-hud-right{gap:7px;font-size:10px}.surf-distance strong{font-size:25px}.surf-overlay-card{padding:24px}.surf-overlay-card h3{font-size:25px}}
 @media(max-width:920px){.surf-layout{grid-template-columns:1fr}.surf-sea,.surf-sea>canvas{min-height:390px;max-height:500px}.surf-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;padding:20px;border-left:0;border-top:1px solid #edf2f3;align-items:center}.surf-control-title,.surf-mode-tabs,.surf-best{grid-column:1/-1}.surf-mode-tabs{margin:0 0 3px}.surf-camera-preview{grid-column:1;grid-row:3/8}.surf-tracking-status{margin:0}.surf-camera-button,.surf-position,.surf-sensitivity,.surf-recenter,.surf-invert{grid-column:2;margin:0}.surf-instructions,.surf-keyboard-help{grid-column:1/-1}.surf-best{margin:0}.surf-heading h2{font-size:21px}.surf-footer{flex-direction:column;gap:3px}.surf-overlay{padding:30px 20px}}
 @media(max-width:650px){.surf-heading{padding:20px 17px}.surf-heading h2{font-size:20px}.surf-heading p{font-size:9px}.surf-heading .surf-eyebrow{font-size:7px;letter-spacing:1.2px}.surf-sea,.surf-sea>canvas{min-height:390px;max-height:470px}.surf-controls{padding:17px;gap:9px 12px}.surf-hud{top:16px;left:16px;right:14px}.surf-hud-right{gap:7px;padding:6px}.surf-distance strong{font-size:24px}#surfLives{font-size:9px;letter-spacing:1px}.surf-overlay-card{max-width:270px;padding:23px}.surf-overlay-card h3{font-size:25px}.surf-camera-preview{min-width:0}.surf-preview-label{font-size:6px}.surf-camera-button{font-size:9px}.surf-tracking-status{font-size:8px;min-height:28px}.surf-sensitivity{gap:4px;font-size:7px}.surf-instructions p{font-size:8px}.surf-footer{padding:11px 17px;font-size:7px}}
+
+/* Keep the action, instructions and result clear of the fixed navigation. */
+.surf-workspace {scroll-margin-top:92px}
+.surf-heading {padding:17px 22px;gap:14px}
+.surf-heading h2 {margin:0 0 4px}
+.surf-heading p,.surf-control-title strong,.surf-mode-tabs button {font-size:15px;color:#345c67}
+#surfPhase {font-size:14px;font-weight:600;color:#205d62;flex:none}
+.surf-mode-tabs button.active {color:#1c6064}
+.surf-mode-tabs button,.surf-camera-button {min-height:40px}
+.surf-overlay {padding:14px;backdrop-filter:none}
+.surf-overlay-card {box-sizing:border-box;max-width:365px;padding:22px 28px;background:#f7fdfcf7}
+.surf-overlay-card .surf-eyebrow {font-size:13px;color:#34666b;letter-spacing:1px;margin:0}
+.surf-overlay-card h3 {font-size:26px;letter-spacing:1px;color:#204f56;margin:6px 0 10px}
+.surf-overlay-card>p:not(.surf-eyebrow) {margin:0 0 16px;font-size:16px;line-height:1.65;color:#365d66}
+.surf-overlay-card>small {margin-top:10px;font-size:13px;line-height:1.6;color:#41616b}
+.surf-start-button {min-height:44px;background:#196e71;color:#fff;font-weight:600;font-size:16px}
+.surf-start-button:hover:not(:disabled) {background:#13595b}
+.surf-start-button.alternative {background:transparent;color:#176166;border:1px solid #679495;margin-top:8px}
+.surf-start-button.alternative:hover {background:#e5f4f2}
+:is(.surf-keyboard,.surf-unavailable) :is(.surf-invert,.surf-sensitivity,.surf-recenter) {display:none}
+.surf-camera-button,.surf-keyboard-help p,.surf-tracking-status {font-size:14px;color:#275864;line-height:1.6}
+.surf-unavailable :is(.surf-instructions,.surf-camera-preview) {display:none}
+.surf-unavailable .surf-tracking-status {grid-column:1/-1}
+.surf-tracking-status.error {color:#984213}
+.surf-tracking-status.ready {color:#136b50}
+.surf-control-title span,.surf-instructions p,.surf-best,.surf-best strong,.surf-recenter,
+.surf-sensitivity,.surf-invert,.surf-distance small,.surf-position,.surf-footer {font-size:13px;color:#345c67}
+.surf-distance,.surf-hud-right {background:#f5ffffe6;padding:7px 11px;border-radius:10px}
+#surfPause {color:#20535a;font-size:16px;min-width:34px;min-height:32px}
+#surfCameraPlaceholder strong,#surfCameraPlaceholder small {color:#39676a;font-size:13px}
+@media(min-width:921px) {
+  .surf-layout {grid-template-columns:minmax(0,1fr) 276px}
+  .surf-controls {padding:16px;max-height:max(490px,100vh - 210px);overflow:auto}
+  .surf-sea>canvas {position:absolute;inset:0}
+  .surf-sea {min-height:max(490px, min(100vh - 210px, 620px))}
+}
+@media(max-width:650px) {
+  .surf-workspace {scroll-margin-top:120px}
+  .surf-heading {display:block;position:relative;padding:14px}
+  .surf-heading p {font-size:14px}
+  #surfPhase {position:absolute;right:14px;top:17px;font-size:12px}
+  .surf-overlay-card {padding:16px}
+  .surf-overlay-card h3 {font-size:22px}
+  .surf-overlay-card>p:not(.surf-eyebrow) {font-size:14px}
+  .surf-controls {display:flex;flex-direction:column;align-items:stretch}
+  .surf-position,.surf-sensitivity,.surf-invert,.surf-footer {font-size:12px}
+  .surf-preview-label {font-size:11px}
+}

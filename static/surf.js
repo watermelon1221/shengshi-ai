@@ -71,7 +71,8 @@
   let instance;
   root.SurfExperience={
     activate(){ if(!instance)instance=new SurfController();instance.activate(); },
-    deactivate(){ instance?.deactivate(); }
+    deactivate(){ instance?.deactivate(); },
+    setTrackingAvailable(available){ instance?.setTrackingAvailable(available); }
   };
 
   class SurfController {
@@ -89,7 +90,15 @@
       this.$('surfEnableCamera').addEventListener('click',()=>this.stream?this.stopCamera('摄像头已关闭'):this.enableCamera());
       this.$('surfCameraMode').addEventListener('click',()=>this.setMode('camera'));
       this.$('surfKeyboardMode').addEventListener('click',()=>this.setMode('keyboard'));
-      this.$('surfStart').addEventListener('click',()=>this.start());
+      this.trackingAvailable = true;
+      this.$('surfStart').addEventListener('click', () => {
+        if (this.mode === 'camera' && !this.stream) this.enableCamera();
+        else this.start();
+      });
+      this.$('surfQuickKeys').addEventListener('click', () => {
+        this.setMode('keyboard');
+        this.start();
+      });
       this.$('surfPause').addEventListener('click',()=>this.togglePause());
       this.$('surfSensitivity').addEventListener('input',()=>{this.$('surfSensitivityValue').textContent=Number(this.$('surfSensitivity').value).toFixed(1)+'×';this.updateTarget();});
       this.$('surfInvert').addEventListener('change',()=>this.updateTarget());
@@ -143,6 +152,11 @@
       root.cancelAnimationFrame(this.frameId);clearTimeout(this.noticeTimer);
       this.keys.clear();this.touchDirection=0;this.dragging=false;
     }
+    setTrackingAvailable(available) {
+      this.trackingAvailable = available;
+      if (!available && this.mode === 'camera') this.stopCamera();
+      this.overlay();
+    }
     setMode(mode) {
       if(mode===this.mode)return;
       this.pause('manual');this.stopCamera();this.mode=mode;this.keys.clear();this.touchDirection=0;
@@ -151,17 +165,21 @@
       this.$('surfCameraMode').setAttribute('aria-pressed',String(mode==='camera'));
       this.$('surfKeyboardMode').setAttribute('aria-pressed',String(mode==='keyboard'));
       this.$('surfModeBadge').textContent=mode==='camera'?'体感模式':'键盘模式';
-      this.$('surfEnableCamera').hidden=mode!=='camera';this.$('surfKeyboardHelp').hidden=mode!=='keyboard';
+      const keyboard = mode === 'keyboard';
+      this.$('surfWorkspace').classList.toggle('surf-keyboard', keyboard);
+      this.$('surfKeyboardHelp').hidden = !keyboard;
+      this.$('surfSteps').hidden = this.$('surfPreview').hidden = keyboard;
       this.$('surfSensitivity').disabled=mode!=='camera';this.$('surfInvert').disabled=mode!=='camera';
       this.status(mode==='keyboard'?'键盘已就绪。方向键 / A、D 移动，空格暂停。':'摄像头尚未开启');
       this.overlay();
     }
     isTracked(){return this.visible&&this.stableFrames>=2&&performance.now()-this.lastVisible<1200;}
     async enableCamera() {
-      if(!this.active||this.mode!=='camera'||this.cameraStarting)return;
-      if(!root.navigator.mediaDevices?.getUserMedia){this.status('无法开启摄像头。请使用 Chrome/Edge，通过本机 localhost 访问，或选键盘试玩。','error');return;}
+      if(!this.active||this.mode!=='camera'||this.cameraStarting||!this.trackingAvailable)return;
+      if (!root.navigator.mediaDevices?.getUserMedia) { this.overlay(); return; }
       this.cameraStarting=true;const epoch=++this.epoch;let opened=null;
       this.$('surfEnableCamera').disabled=true;this.status('请允许摄像头权限，然后让上半身进入画面。');
+      this.overlay();
       try{
         opened=await root.navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
         if(epoch!==this.epoch||!this.active||this.mode!=='camera'||root.document.hidden){opened.getTracks().forEach(t=>t.stop());return;}
@@ -209,7 +227,8 @@
         const controller=new AbortController();this.request=controller;timer=setTimeout(()=>controller.abort(),4000);
         const response=await root.fetch('/api/surf/track',{method:'POST',body:form,signal:controller.signal});
         if(epoch!==this.epoch)return;
-        if(response.status===429){this.status('本机正在处理其他画面，稍后继续追踪。');return;}
+        if(response.status===429){this.status('本机正在处理另一项任务，稍后继续追踪。');return;}
+        if(response.status===503){this.setTrackingAvailable(false);return;}
         const result=await response.json();
         if(!response.ok)throw new Error(typeof result.detail==='string'?result.detail:'TrackingError');
         if(epoch!==this.epoch)return;
@@ -248,7 +267,11 @@
       this.world.targetX=cameraPosition(this.rawX,this.origin,Number(this.$('surfSensitivity').value),this.$('surfInvert').checked);
       this.$('surfPositionDot').style.left=this.world.targetX*100+'%';
     }
-    status(message,kind='') {this.$('surfTrackingStatus').textContent=message;this.$('surfTrackingStatus').className='surf-tracking-status '+kind;}
+    status(message,kind='') {
+      const status = this.$('surfTrackingStatus');
+      if (status.textContent !== message) status.textContent = message;
+      status.className = 'surf-tracking-status ' + kind;
+    }
     start() {
       if(!this.active||root.document.hidden||this.mode==='camera'&&!this.isTracked())return;
       if(this.world.phase==='ready'||this.world.phase==='gameover'){
@@ -277,20 +300,38 @@
       const phase=this.world.phase,tracked=this.mode==='keyboard'||this.isTracked();
       this.$('surfOverlay').hidden=phase==='running';this.$('surfPause').disabled=!['running','paused'].includes(phase);
       this.$('surfPause').textContent=phase==='paused'?'▶':'Ⅱ';this.$('surfPause').setAttribute('aria-label',phase==='paused'?'继续游戏':'暂停游戏');
-      this.$('surfStart').disabled=!tracked;
-      const title=this.$('surfOverlayTitle'),text=this.$('surfOverlayText'),button=this.$('surfStart');
-      if(phase==='gameover'){
-        title.textContent='好浪，下次再见。';text.textContent=`这次冲了 ${Math.floor(this.world.distance)} 米，收集 ${this.world.shells} 枚贝壳。再出发，下一道浪更精彩。`;
-        this.$('surfOverlayEyebrow').textContent='ONE MORE WAVE?';button.textContent=tracked?'再冲一次':'重新开启摄像头';
-      }else if(phase==='paused'){
-        title.textContent=tracked?'歇一会，再乘风。':'浪在等你回来。';
-        text.textContent=tracked?'已经准备好了。点击继续，航程从这里接着走。':this.stream?'人物追踪暂时丢失。请回到镜头内，稳定入镜后点击继续。':'游戏已暂停。重新开启摄像头，或选择键盘模式后继续。';
-        this.$('surfOverlayEyebrow').textContent='TAKE A BREATH';button.textContent=tracked?'继续冲浪':'等待人物进入镜头';
-      }else{
-        title.textContent='向海，出发。';text.textContent='左右移动，避开礁石与浮木。收集沿途的贝壳，冲得再远一点。';
-        this.$('surfOverlayEyebrow').textContent='YOUR OCEAN IS WAITING';button.textContent=tracked?'开始冲浪':this.stream?'等待人物进入镜头':'先开启摄像头';
-      }
-      this.$('surfOverlayHint').textContent=this.mode==='keyboard'?'← → / A D 控制方向 · 空格暂停 · 也可拖动画面':'一人清晰入镜 · 左右移动身体 · 镜像同向控制';
+      const camera = this.mode === 'camera';
+      const missing = this.trackingAvailable === null ? '本机服务未连接。可用键盘试玩，或启动服务后刷新。'
+        : !this.trackingAvailable ? '本机缺少人体检测模型。可用键盘试玩，或补齐原包模型后刷新。'
+        : !root.navigator.mediaDevices?.getUserMedia ? '当前浏览器不能使用摄像头。可用键盘试玩，或在本机浏览器中打开网站。' : '';
+      const title = this.$('surfOverlayTitle'), text = this.$('surfOverlayText');
+      const start = this.$('surfStart'), keys = this.$('surfQuickKeys');
+      const label = this.$('surfPhase');
+      const state = {ready:'等待开始', running:camera?'体感操控中':'键盘操控中', paused:'已暂停', gameover:'本轮结束'}[phase];
+      if (label.textContent !== state) label.textContent = state;
+      this.$('surfEnableCamera').hidden = !camera || !!missing;
+      this.$('surfWorkspace').classList.toggle('surf-unavailable', !!missing);
+      if (camera && missing) this.status(missing, 'error');
+      if (phase === 'running') return;
+
+      const resume = phase === 'paused', ended = phase === 'gameover';
+      const result = '航程 ' + Math.floor(this.world.distance) + ' 米，收集 ' + this.world.shells + ' 枚贝壳。';
+      this.$('surfOverlayEyebrow').textContent = ended ? '本轮成绩' : resume ? '当前进度' : '操控方式';
+      title.textContent = ended ? '本轮结束' : resume ? '已暂停' : camera && !tracked ? '准备出发' : '准备好了';
+      text.textContent = ended ? result : resume ? result + '继续后从这里出发。'
+        : !camera ? '用方向键或 A、D 控制浪板，也可以直接拖动画面。'
+        : missing || (tracked ? '已找到你。左右移动身体，确认浪板跟着你移动。'
+        : '允许使用摄像头，让上半身入镜。也可以直接用键盘试玩。');
+      start.hidden = camera && !!missing;
+      start.disabled = !tracked && (this.cameraStarting || !!this.stream);
+      start.textContent = tracked ? (ended ? '再冲一次' : resume ? '继续冲浪' : '开始冲浪')
+        : this.cameraStarting ? '等待摄像头授权…' : this.stream ? '等待人物入镜…' : '开启摄像头';
+      keys.hidden = !camera;
+      keys.textContent = resume ? '用键盘继续' : ended ? '用键盘再试一次' : '用键盘开始';
+      keys.classList.toggle('alternative', !start.hidden);
+      this.$('surfOverlayHint').textContent = !camera || missing ? '← → 控制方向 · 空格暂停或继续'
+        : this.$('surfTrackingStatus').classList.contains('error') ? this.$('surfTrackingStatus').textContent
+        : this.stream && !tracked ? '请一人站在画面中央，稳定后再开始。' : '摄像头画面只在本机处理，不保存。';
     }
     hud(){
       const state=`${Math.floor(this.world.distance)}:${this.world.shells}:${this.world.lives}`;
