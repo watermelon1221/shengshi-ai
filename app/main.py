@@ -47,10 +47,10 @@ class UploadLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http' or (scope.get('path') not in {'/api/infer', '/api/surf/track', '/api/meme/track', '/api/lab', '/api/semantic/compare'} and not scope.get('path', '').startswith(('/api/workshop/', '/api/datasets', '/api/courses/', '/api/speaker/', '/api/image-search/', '/api/tabular/'))):
             return await self.app(scope, receive, send)
-        semantic = scope.get('path') == '/api/semantic/compare'
+        short_text = scope.get('path') in {'/api/semantic/compare', '/api/courses/notice/extract'}
         lesson_ten = scope.get('path') == '/api/courses/lesson-ten/generate'
-        limit = 12 * 1024 if semantic or lesson_ten else MAX_REQUEST_BYTES
-        too_large = '创作要求过长，请缩短后重试。' if lesson_ten else ('句子内容过长，请缩短后重试。' if semantic else ('表格请求内容过大，请缩小后重试。单个文件最多 5 MB。' if scope.get('path','').startswith('/api/tabular/') else '图片超过 12 MB，请压缩后重试。'))
+        limit = 12 * 1024 if short_text or lesson_ten else MAX_REQUEST_BYTES
+        too_large = '创作要求过长，请缩短后重试。' if lesson_ten else ('句子内容过长，请缩短后重试。' if short_text else ('表格请求内容过大，请缩小后重试。单个文件最多 5 MB。' if scope.get('path','').startswith('/api/tabular/') else '图片超过 12 MB，请压缩后重试。'))
         headers = dict(scope['headers'])
         try:
             if int(headers.get(b'content-length', b'0')) > limit:
@@ -606,22 +606,32 @@ async def semantic_compare(request: Request):
 @app.post('/api/courses/lesson-ten/generate')
 async def lesson_ten_generate(request: Request):
     from . import course_ten
+    return await course_text(request, course_ten.validate, course_ten.create)
+
+
+@app.post('/api/courses/notice/extract')
+async def notice_extract(request: Request):
+    from . import course_notice
+    return await course_text(request, course_notice.validate, course_notice.extract)
+
+
+async def course_text(request, validate, generate):
     try:
-        data = course_ten.validate(await request.json())
+        data = validate(await request.json())
     except (ValueError, UnicodeDecodeError, RecursionError) as exc:
-        raise HTTPException(400, str(exc) if type(exc) is ValueError else '创作请求格式无效。')
+        raise HTTPException(400, str(exc) if type(exc) is ValueError else '课程文字请求格式无效。')
     if inference_lock.locked():
         raise HTTPException(429, '本机正在处理另一项任务，请稍后重试。')
     async with inference_lock:
         try:
-            return await run_in_threadpool(course_ten.create, data)
+            return await run_in_threadpool(generate, data)
         except ValueError as exc:
             raise HTTPException(400, str(exc))
         except RuntimeError as exc:
             raise HTTPException(503, str(exc))
         except Exception:
-            logging.exception('Lesson ten generation failed')
-            raise HTTPException(500, '本次生成未完成，请稍后重试；没有生成备用诗稿。')
+            logging.exception('Course text generation failed')
+            raise HTTPException(500, '本次生成未完成，请稍后重试。')
 
 
 @app.post('/api/lab')

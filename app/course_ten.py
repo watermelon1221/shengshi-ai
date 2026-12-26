@@ -1,7 +1,7 @@
-"""Ephemeral classroom writing with the existing local Qwen model."""
+"""Ephemeral classroom writing with the configured poem model."""
 import json
 import re
-from .llm import generate, MODEL_LABEL
+from .llm import course_generate
 from .labs import poetry_grammar
 
 RULE = '写四句，每句恰好五个汉字，不计标点。每句另起一行，奇数句末用逗号，偶数句末用句号。只输出诗句，不要标题、编号或解释。'
@@ -51,11 +51,9 @@ def format_check(raw):
 
 def create(data):
     system, prompt = prompts(data)
-    raw = generate(prompt, system=system, max_tokens=160, temperature=.72, history=[],
-                   grammar=poetry_grammar(5, 4), require_complete=True)
-    if raw is None or not raw.strip():
-        raise RuntimeError('本机Qwen未能完成生成，请稍后重试，或检查模型是否就绪；没有用预写诗替代。')
-    return {'raw': raw, 'format': format_check(raw), 'model': MODEL_LABEL,
+    result = course_generate('poem', prompt, system=system, max_tokens=160, temperature=.72,
+                             grammar=poetry_grammar(5, 4))
+    return {**result, 'format': format_check(result['raw']),
             'mode': data['mode'], 'brief': data['brief'], 'original': data['original'],
             'instruction': data['instruction'], 'system': system, 'prompt': prompt, 'common_rule': RULE,
-            'notice': '本机预训练Qwen生成的草稿；提交要求没有训练或修改模型权重。两次创作的格式限制相同，内容质量仍需学生核查。'}
+            'notice': '提交要求不会修改模型权重。两次创作的格式要求相同，内容质量仍需学生核查。'}
