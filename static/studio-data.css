@@ -1,0 +1,37 @@
+.sd-project {margin-bottom: 1rem}
+.sd-set {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: .65rem;
+  margin: .85rem 0;
+}
+.sd-set > * {
+  padding: .65rem;
+  border: 1px solid #dddce9;
+  border-radius: .75rem;
+  text-align: center;
+  font-size: .92rem;
+  line-height: 1.55;
+}
+.sd-set img, #sd-img img {
+  display: block;
+  border-radius: .4rem;
+  margin: .35rem auto;
+  image-rendering: pixelated;
+}
+.sd-set select {width: 100%; min-width: 0}
+.sd-set b {color: #9a3420}
+.sd-scroll {overflow: auto; max-width: 100%}
+.sd-scroll table {white-space: nowrap}
+#sd-raw .sd-scroll {max-height: 24rem}
+#sd-raw th {position: sticky; top: 0; background: #f4f2fd}
+#sd-seed {max-width: 8rem}
+.sd-body textarea {width: 100%}
+.sd-body .lab-result {overflow-wrap: anywhere}
+#sd-vote[hidden] {display: none}
+
+@media (max-width: 950px) {.sd-set {grid-template-columns: repeat(3, minmax(0, 1fr))}}
+@media (max-width: 500px) {.sd-set {grid-template-columns: repeat(2, minmax(0, 1fr))}}
+.sd-body textarea {margin-block: .5rem}
+.sd-body select {margin-left: .25rem}
+.sd-set select {margin-left: 0}

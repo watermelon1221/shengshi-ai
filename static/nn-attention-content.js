@@ -20,7 +20,7 @@
    "short": "算一次注意力",
    "title": "一次注意力，到底怎么算？",
    "duration": "15分钟",
-   "html": "<p class=\"ml-lead\">选一个查询位置，用它的q与三个k分别匹配，再把分数变成权重，最后汇总三个v。默认查看“图书”位置。</p><div class=\"ml-math\" data-tex=\"s_{ij}=\\frac{q_i\\cdot k_j}{\\sqrt{d_k}},\\qquad \\alpha_{ij}=\\frac{e^{s_{ij}}}{\\sum_{\\ell}e^{s_{i\\ell}}},\\qquad z_i=\\sum_j\\alpha_{ij}v_j\"></div><p>i是当前查询位置，j是参与匹配的位置；dₖ是每个查询和键的分量数，本例为2，所以除以√2，不是除以词语数量3。每个i各自对三个位置做Softmax，权重非负且该行总和为1。</p><div id=\"nna16AttentionVisual\"></div><p><b>点“计算下一步”</b>，按顺序看到三组匹配分数、Softmax权重、两分量加权贡献及汇总结果。选择不同查询词，就计算注意力矩阵的另一行；不是只换标题。点连线或表格行可追踪一个来源位置。</p><p>默认“学生 阅读 图书”中，图书的q=(1,1)，三个k为(1,1)、(1,2)、(0,1)，点积依次2、3、1，缩放后约1.414214、2.121320、0.707107。每个值向量仍有2个数，汇总z图书也有2个数。</p><p>和上一课不同，这里计算的是<b>缩放点积，不是余弦相似度</b>：没有除以q和k的长度。注意力权重是这次汇总的占比，不是“某词正确的概率”，高权重也不等于已经证明模型理解正确。自注意力允许当前位置关注自己，除非明确被规则屏蔽。</p><details class=\"nna16-derivation\"><summary>展开推导：为什么常除以√dₖ？</summary><p>用一个常见初始化近似说明：假设q、k各分量均值0、方差1，不同分量的乘积近似独立，且q与k对应分量近似独立。那么单项qᵣkᵣ的均值为0、方差为1，dₖ项相加的方差约为dₖ。</p><div class=\"ml-math\" data-tex=\"\\operatorname{Var}\\left(\\sum_{r=1}^{d_k}q_rk_r\\right)\\approx d_k,\\qquad\\operatorname{Var}\\left(\\frac{q\\cdot k}{\\sqrt{d_k}}\\right)\\approx\\frac{d_k}{d_k}=1\"></div><p>除以标准差量级√dₖ，有助于控制分数尺度，避免Softmax过度集中使一些梯度很小。这是建立在上述假设上的尺度解释，不是对所有真实Q、K的严格保证，也不是把点积变成余弦。实际值仍由矩阵和输入决定。</p></details><details class=\"nna16-derivation\"><summary>把所有位置一起算，矩阵尺寸怎样对应？</summary><div class=\"ml-math\" data-tex=\"\\underbrace{Q}_{3\\times2}\\underbrace{K^{\\mathsf T}}_{2\\times3}\\rightarrow\\underbrace{S}_{3\\times3},\\qquad \\underbrace{A}_{3\\times3}\\underbrace{V}_{3\\times2}\\rightarrow\\underbrace{Z}_{3\\times2}\"></div><p>Kᵀ是把K的行列互换。S每行对应一个查询，每列对应一个键；按行Softmax得到A。Z每行就是那个位置的新表示。这里只计算单头注意力的加权结果，还没有执行完整Transformer中的输出投影、残差和前馈层。</p></details>"
+   "html": "<p class=\"ml-lead\">选一个查询位置，用它的q与三个k分别匹配，再把分数变成权重，最后汇总三个v。默认查看“图书”位置。</p><div class=\"ml-math\" data-tex=\"s_{ij}=\\frac{q_i\\cdot k_j}{\\sqrt{d_k}},\\qquad \\alpha_{ij}=\\frac{e^{s_{ij}}}{\\sum_{\\ell}e^{s_{i\\ell}}},\\qquad z_i=\\sum_j\\alpha_{ij}v_j\"></div><p>i是当前查询位置，j是参与匹配的位置；dₖ是每个查询和键的分量数，本例为2，所以除以√2，不是除以词语数量3。每个i各自对三个位置做Softmax，权重非负且该行总和为1。</p><div id=\"nna16AttentionVisual\"></div><p><b>点“计算下一步”</b>，按顺序看到三组匹配分数、Softmax权重、两分量加权贡献及汇总结果。选择不同查询词，就计算注意力矩阵的另一行；不是只换标题。点连线或表格行可追踪一个来源位置。</p><p>默认“学生 阅读 图书”中，图书的q=(1,1)，三个k为(1,1)、(1,2)、(0,1)，点积依次2、3、1，缩放后约1.414214、2.121320、0.707107。每个值向量仍有2个数，汇总z图书也有2个数。</p><p>和上一课不同，这里计算的是<b>缩放点积，不是余弦相似度</b>：没有除以q和k的长度。注意力权重是这次汇总的占比，不是“某词正确的概率”，高权重也不等于已经证明模型理解正确。自注意力允许当前位置关注自己，除非明确被规则屏蔽。</p><section class=\"nna16-visual\" aria-labelledby=\"nna16ScalarTitle\"><h3 id=\"nna16ScalarTitle\">先算，再看模型回答</h3><p>把每个值向量简化成一个数。三个权重固定为 0.2、0.3、0.5，原题的三个值为 2、4、10。先用每个权重乘对应的值，再把三项相加。把第三个值改成 8，输出会怎样变化？</p><div id=\"nna16ScalarVisual\"></div></section><details class=\"nna16-derivation\"><summary>展开推导：为什么常除以√dₖ？</summary><p>用一个常见初始化近似说明：假设q、k各分量均值0、方差1，不同分量的乘积近似独立，且q与k对应分量近似独立。那么单项qᵣkᵣ的均值为0、方差为1，dₖ项相加的方差约为dₖ。</p><div class=\"ml-math\" data-tex=\"\\operatorname{Var}\\left(\\sum_{r=1}^{d_k}q_rk_r\\right)\\approx d_k,\\qquad\\operatorname{Var}\\left(\\frac{q\\cdot k}{\\sqrt{d_k}}\\right)\\approx\\frac{d_k}{d_k}=1\"></div><p>除以标准差量级√dₖ，有助于控制分数尺度，避免Softmax过度集中使一些梯度很小。这是建立在上述假设上的尺度解释，不是对所有真实Q、K的严格保证，也不是把点积变成余弦。实际值仍由矩阵和输入决定。</p></details><details class=\"nna16-derivation\"><summary>把所有位置一起算，矩阵尺寸怎样对应？</summary><div class=\"ml-math\" data-tex=\"\\underbrace{Q}_{3\\times2}\\underbrace{K^{\\mathsf T}}_{2\\times3}\\rightarrow\\underbrace{S}_{3\\times3},\\qquad \\underbrace{A}_{3\\times3}\\underbrace{V}_{3\\times2}\\rightarrow\\underbrace{Z}_{3\\times2}\"></div><p>Kᵀ是把K的行列互换。S每行对应一个查询，每列对应一个键；按行Softmax得到A。Z每行就是那个位置的新表示。这里只计算单头注意力的加权结果，还没有执行完整Transformer中的输出投影、残差和前馈层。</p></details>"
   },
   {
    "short": "接入Transformer",
@@ -35,6 +35,24 @@
    "html": "<p class=\"ml-lead\">主线三格共28行：准备X和三组矩阵→同时计算各查询的注意力→更换一个上下文词比较图书表示。完整数据与操作都在代码里，无额外函数或前课变量依赖。</p><div id=\"nna16PythonControls\"></div><div data-nna16-code-slot=\"data\"></div><div data-nna16-code-slot=\"attention\"></div><div data-nna16-code-slot=\"compare\"></div><p>@表示矩阵乘法，K.T转置键矩阵；Softmax沿每行计算。减去该行最大值不会改变Softmax结果，却能避免指数过大。causal=True时先将未来位置设成−∞，再计算权重；每行都允许自己，因此不会整行都被遮住。</p><p>代码默认不加位置信息、不训练任何权重。query是Python从0开始的位置索引，只决定打印哪一行；第三格始终比较图书这个位置。改配图不改代码，改代码也不改配图。资源本地随网站和便携版提供，客户端无需安装Python。</p><div id=\"nna16Reflection\"></div><section class=\"ml-finish\"><h3>带走讲义和你的回答</h3><p>三题独立作答，先保存，再下载TXT交给老师。TXT只有身份、题目和已保存回答；Notebook保存完整讲义推导、实际代码输出及配图条件快照。刷新后只能恢复勾选保留的三题文字。请及时下载。</p><div class=\"course-actions\"><button type=\"button\" class=\"course-button primary\" data-nna16-action=\"download\">下载本课Notebook .ipynb</button><button type=\"button\" class=\"course-button secondary\" data-nna16-action=\"notes-download\">下载学习记录 .txt</button></div></section>"
   }
  ],
+ "scalarExample": {
+  "weights": [
+   0.2,
+   0.3,
+   0.5
+  ],
+  "values": [
+   2,
+   4,
+   10
+  ],
+  "history": {
+   "source": "docs/evidence/http.json · attention",
+   "model": "Qwen2.5-1.5B · Q4_K_M · CPU",
+   "answer": "V总 = 2 * 0.2 + 4 * 0.3 + 10 * 0.5 = 7。这表示该词对这三个词的权重总和为7。",
+   "reported": 7
+  }
+ },
  "cells": [
   {
    "id": "data",

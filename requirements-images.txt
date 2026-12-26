@@ -1,0 +1,6 @@
+# Optional local text-to-image runtime, tested on Python 3.13.
+torch==2.9.1
+transformers==4.57.3
+diffusers==0.36.0
+accelerate==1.12.0
+safetensors==0.8.0

@@ -55,7 +55,7 @@
     return svg(cards.map(([x,y,label,glyph],i) => `<g transform="translate(${x} ${y}) rotate(${i % 2 ? 4 : -5} 33 33)" color="${i % 2 ? green : '#a088bd'}">${panel(0,0,63,66,i % 2 ? '#f6faf5' : '#fdfbff')}${glyph}${text(10,55,label,10,i % 2 ? '#719982' : '#9a83b7')}</g>`).join(''));
   };
   const themes = {
-    all: {key:'all',label:'你的第一个 AI 实验室',title:'从好奇出发，',accent:'探索 AI 的可能。',page:'从一次动手体验开始，发现人工智能的更多可能。',description:['看图、对话、听声音，搭网络、找规律，在试错中学习。','不需要写代码，好奇心就是最好的开始。'],art:overviewArt},
+    all: {key:'all',label:'省实 AI 实验室',title:'今天，',accent:'想试试什么？',page:'选一门课跟着学，或直接动手做实验。',description:['去上课，按步骤完成一次实验。','想自己试？从下方选择项目，或直接进入当前体验。'],art:overviewArt},
     '视觉智能': {key:'vision',label:'视觉智能 · 用图像发现世界',title:'让 AI 看见',accent:'你的世界。',page:'从一张图片开始，发现人工智能眼中的世界。',description:['识别万物，捕捉姿态，用身体来一场海上冒险。','不需要写代码，好奇心就是最好的开始。'],art:()=>visionArt},
     '自然语言': {key:'language',label:'自然语言 · 和文字交个朋友',title:'让 AI 读懂',accent:'字里行间。',page:'写诗、对话、翻译与提炼重点，体验语言的更多可能。',description:['给一个主题写首诗，聊聊想法，让中文和英文互相读懂。','从一句话开始，试试 AI 怎样理解和表达。'],art:languageArt},
     '语音智能': {key:'speech',label:'语音智能 · 听见你的想法',title:'让 AI 听见',accent:'你的声音。',page:'从说话与聆听开始，体验语音识别、合成和声纹比对。',description:['把声音变成文字，让文字开口说话，再用口令闯一关。','说一句、听一听，探索声音中的信息。'],art:speechArt},

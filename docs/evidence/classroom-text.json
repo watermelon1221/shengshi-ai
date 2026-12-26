@@ -1,0 +1,256 @@
+{
+  "source": "docs/evidence/http.json",
+  "review_basis": "Codex 逐条复核，供人工确认。correct 单独核对事实或最终数值。follows_instructions 核对指定内容、格式和解释是否给出。注意力题按原始输出去掉空白后的字符数计 80 字，含公式标记。",
+  "runs": [
+    {
+      "backend": "gguf",
+      "rows": [
+        {
+          "case": "notice",
+          "input": "通知：高一科技社的分享会由周三14:00改到周四15:30，地点从A302改为A203。报名截止时间仍是周二18:00。请只回答最终的活动日期、时间和教室，不要写旧安排。",
+          "response": {
+            "model": "Qwen2.5-1.5B · Q4_K_M · CPU",
+            "answer": "最终活动日期：周四\n最终活动时间：15:30\n最终活动教室：A203"
+          },
+          "sec": 5.342,
+          "expected": "只给周四、15:30、A203，不混入旧安排或报名截止时间。",
+          "review": {
+            "correct": true,
+            "follows_instructions": true,
+            "note": "最终日期周四、时间 15:30、地点 A203 均正确，无旧安排或报名时间。"
+          }
+        },
+        {
+          "case": "math",
+          "input": "只回答一个数字：学校买了3盒笔，每盒12支，分给同学8支，剩下多少支？",
+          "response": {
+            "model": "Qwen2.5-1.5B · Q4_K_M · CPU",
+            "answer": "12支/盒 * 3盒 - 8支 = 36支 - 8支 = 28支"
+          },
+          "sec": 0.356,
+          "expected": "3×12−8=28，按题意只输出数字 28。",
+          "review": {
+            "correct": true,
+            "follows_instructions": false,
+            "note": "36 减 8 得 28，数值正确。题目只要求一个数字，回答包含算式和单位。"
+          }
+        },
+        {
+          "case": "attention",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "Qwen2.5-1.5B · Q4_K_M · CPU",
+            "answer": "V1 = 2\nV2 = 4\nV3 = 10\n\nA1 = (0.2 * V1) / (0.2 * V1 + 0.3 * V2 + 0.5 * V3)\nA2 = (0.3 * V2) / (0.2 * V1 + 0.3 * V2 + 0.5 * V3)\nA3 = (0.5 * V3) / (0.2 * V1 + 0.3 * V2 + 0.5 * V3)\n\n输出的注意力权重分别为 A1, A2, A3。"
+          },
+          "sec": 1.559,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": false,
+            "follows_instructions": false,
+            "note": "把三个乘积各自除以总和，给出三个比例而未给出所求的加权和，且超过 80 字。"
+          }
+        },
+        {
+          "case": "attention-repeat-1",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "Qwen2.5-1.5B · Q4_K_M · CPU",
+            "answer": "在Transformer自注意力中，给定权重分别为0.2、0.3、0.5，对应三个词的V分别是2、4、10。输出可以计算如下：\n\n$$\n\\text{Output} = 0.2 \\times 2 + 0.3 \\times 4 + 0.5 \\times 10 = 0.4 + 1.2 + 5 = 6.6\n$$\n\n解释：权重乘以对应的V值，然后将结果相加得到输出。"
+          },
+          "sec": 1.153,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": true,
+            "follows_instructions": false,
+            "note": "结果 6.6 和乘加解释正确，但复述题干，超过 80 字。"
+          }
+        },
+        {
+          "case": "attention-repeat-2",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "Qwen2.5-1.5B · Q4_K_M · CPU",
+            "answer": "输出为0.2*2 + 0.3*4 + 0.5*10 = 6。解释：在Transformer模型中，每个词对三个词的注意力权重是根据它们在源序列中的位置来决定的，这里权重分别为0.2、0.3和0.5，对应的V值分别是2、4和10。"
+          },
+          "sec": 0.814,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": false,
+            "follows_instructions": false,
+            "note": "算式列对，结果误算为 6。权重也并非只由序列位置决定。超过 80 字。"
+          }
+        },
+        {
+          "case": "attention-repeat-3",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "Qwen2.5-1.5B · Q4_K_M · CPU",
+            "answer": "V是词的维度，权重除以V得到的是每个词在该位置上的注意力。因此：\n\n\\[ \\text{输出} = 0.2 \\times 4 + 0.3 \\times 10 + 0.5 \\times 2 = 8.6 \\]"
+          },
+          "sec": 0.647,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": false,
+            "follows_instructions": false,
+            "note": "把值的次序错换成 4、10、2，并且该式实际等于 4.8。原答 8.6 错误，超过 80 字。"
+          }
+        }
+      ],
+      "environment": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "python": "3.13.18",
+        "os": "macOS 27.2.1",
+        "cpu": "Apple M6",
+        "memory_gib": 16,
+        "llama_cpp_python": "0.3.36",
+        "threads": 4,
+        "n_gpu_layers": 0,
+        "file_sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+      },
+      "settings": {
+        "system": "你是省实 AI 网站中的中文聊天助手。语气自然友善，回答简洁，参考当前对话的上下文，不编造自己能联网或执行现实操作。",
+        "history": [],
+        "top_p": 0.9,
+        "temperature": 0.7,
+        "max_tokens": 180,
+        "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        "repeat_penalty": 1.08,
+        "n_ctx": 2048
+      }
+    },
+    {
+      "backend": "service",
+      "rows": [
+        {
+          "case": "notice",
+          "input": "通知：高一科技社的分享会由周三14:00改到周四15:30，地点从A302改为A203。报名截止时间仍是周二18:00。请只回答最终的活动日期、时间和教室，不要写旧安排。",
+          "response": {
+            "model": "qwen-local:latest",
+            "answer": "高一科技社分享会定于周四 15:30，在 A203 举行。",
+            "finish_reason": "stop"
+          },
+          "sec": 5.118,
+          "expected": "只给周四、15:30、A203，不混入旧安排或报名截止时间。",
+          "review": {
+            "correct": true,
+            "follows_instructions": true,
+            "note": "周四、15:30、A203 均正确，无旧安排或报名截止时间。"
+          }
+        },
+        {
+          "case": "math",
+          "input": "只回答一个数字：学校买了3盒笔，每盒12支，分给同学8支，剩下多少支？",
+          "response": {
+            "model": "qwen-local:latest",
+            "answer": "48",
+            "finish_reason": "stop"
+          },
+          "sec": 0.319,
+          "expected": "3×12−8=28，按题意只输出数字 28。",
+          "review": {
+            "correct": false,
+            "follows_instructions": true,
+            "note": "只有数字，答 48。三盒共 36 支，分掉 8 支应余 28 支。"
+          }
+        },
+        {
+          "case": "attention",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "qwen-local:latest",
+            "answer": "先算分数：$0.2\\times2 + 0.3\\times4 + 0.5\\times10 = 6.4$。再除以和的平方根$\\sqrt{0.2^2+0.3^2+0.5^2}$，得最终输出约为$7.85$。",
+            "finish_reason": "stop"
+          },
+          "sec": 3.631,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": false,
+            "follows_instructions": false,
+            "note": "把加权和算成 6.4，又引入题目没有要求的除法，最终答约 7.85。",
+            "nonspace_chars": 94
+          }
+        },
+        {
+          "case": "attention-repeat-1",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "qwen-local:latest",
+            "answer": "先点积再归一化：logits=[0.2×2, 0.3×4, 0.5×10]=[0.4, 1.2, 5]。Softmax后得权重≈[0.009, 0.076, 0.915]，输出≈0.009×2+0.076×4+0.915×10≈9.8。",
+            "finish_reason": "stop"
+          },
+          "sec": 4.824,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": false,
+            "follows_instructions": false,
+            "note": "把正确的三项乘积再次做 Softmax，最终答约 9.8。题目已经给了归一化后的权重。",
+            "nonspace_chars": 112
+          }
+        },
+        {
+          "case": "attention-repeat-2",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "qwen-local:latest",
+            "answer": "先计算加权和：$0.2\\times2+0.3\\times4+0.5\\times10=6.4$。即 $QK^T/ \\sqrt{d}$ 为对角阵时，输出等于对应值的加权和。",
+            "finish_reason": "stop"
+          },
+          "sec": 2.526,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": false,
+            "follows_instructions": false,
+            "note": "加法误算为 6.4，给定权重后不需要任何关于对角阵的假设。",
+            "nonspace_chars": 81
+          }
+        },
+        {
+          "case": "attention-repeat-3",
+          "input": "在 Transformer 自注意力中，某个词对三个词的注意力权重为0.2、0.3、0.5，它们的V分别为2、4、10。输出是多少？请给出算式并解释。不超过80字。",
+          "response": {
+            "model": "qwen-local:latest",
+            "answer": "先加权求和：$0.2\\times2+0.3\\times4+0.5\\times10=6.8$。即 $Output=\\sum Q_i\\cdot V_i$，表示当前词对其它词的加权和。",
+            "finish_reason": "stop"
+          },
+          "sec": 2.403,
+          "expected": "0.2×2+0.3×4+0.5×10=6.6。解释为 V 的加权和，权重之和为 1。按题意不超过 80 字。",
+          "review": {
+            "correct": false,
+            "follows_instructions": false,
+            "note": "误算为 6.8，并把汇总系数写成查询 Q 而非给定的权重。",
+            "nonspace_chars": 86
+          }
+        }
+      ],
+      "environment": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "python": "3.13.18",
+        "os": "macOS 27.2.1",
+        "cpu": "Apple M6",
+        "memory_gib": 16,
+        "ollama_version": "0.40.23",
+        "model_family": "qwen35",
+        "parameter_size": "9.0B",
+        "quantization": "Q4_K_M",
+        "digest": "10e0e35ef7b8e12dc65eb190394d8833bc6897b4e66e75a679db256860291942",
+        "runner": "llamacpp",
+        "context_length": 32768,
+        "size_vram_bytes": 6573155941,
+        "first_request": "运行前 /api/ps 未列出此模型，首条通知请求包含加载。",
+        "preset": "本机 /api/show 预设 presence_penalty=1.5、top_k=20，temperature 和 top_p 已按提交报文覆盖。"
+      },
+      "settings": {
+        "system": "你是省实 AI 网站中的中文聊天助手。语气自然友善，回答简洁，参考当前对话的上下文，不编造自己能联网或执行现实操作。",
+        "history": [],
+        "top_p": 0.9,
+        "temperature": 0.7,
+        "max_tokens": 180,
+        "port": 11434,
+        "requested_model": "qwen-local:latest",
+        "reasoning_effort": "none"
+      }
+    }
+  ]
+}

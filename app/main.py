@@ -30,6 +30,7 @@ app = FastAPI(title='省实 AI · AI体验与训练工作坊', version='1.86.43'
 engine = Engine()
 # One inference at a time keeps memory and CPU usage predictable on classroom PCs.
 inference_lock = asyncio.Lock()
+INFERENCE_BUSY = '本机正在处理另一项任务，请稍后重试。'
 voice_lock = asyncio.Lock()
 assistant_lock = asyncio.Lock()
 training_tasks = set()
@@ -46,10 +47,10 @@ class UploadLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http' or (scope.get('path') not in {'/api/infer', '/api/surf/track', '/api/meme/track', '/api/lab', '/api/semantic/compare'} and not scope.get('path', '').startswith(('/api/workshop/', '/api/datasets', '/api/courses/', '/api/speaker/', '/api/image-search/', '/api/tabular/'))):
             return await self.app(scope, receive, send)
-        semantic = scope.get('path') == '/api/semantic/compare'
+        short_text = scope.get('path') in {'/api/semantic/compare', '/api/courses/notice/extract'}
         lesson_ten = scope.get('path') == '/api/courses/lesson-ten/generate'
-        limit = 12 * 1024 if semantic or lesson_ten else MAX_REQUEST_BYTES
-        too_large = '创作要求过长，请缩短后重试。' if lesson_ten else ('句子内容过长，请缩短后重试。' if semantic else ('表格请求内容过大，请缩小后重试。单个文件最多 5 MB。' if scope.get('path','').startswith('/api/tabular/') else '图片超过 12 MB，请压缩后重试。'))
+        limit = 12 * 1024 if short_text or lesson_ten else MAX_REQUEST_BYTES
+        too_large = '创作要求过长，请缩短后重试。' if lesson_ten else ('句子内容过长，请缩短后重试。' if short_text else ('表格请求内容过大，请缩小后重试。单个文件最多 5 MB。' if scope.get('path','').startswith('/api/tabular/') else '图片超过 12 MB，请压缩后重试。'))
         headers = dict(scope['headers'])
         try:
             if int(headers.get(b'content-length', b'0')) > limit:
@@ -543,7 +544,7 @@ def workshop_share_page(token: str):
 
 @app.post('/api/infer')
 async def infer(task: str = Form(...), threshold: float = Form(.35), image: UploadFile = File(...)):
-    if task not in TASKS or TASKS[task].get('kind') in {'game', 'camera', 'audio', 'neural', 'coming'}:
+    if task not in TASKS or TASKS[task].get('kind') is not None:
         raise HTTPException(400, '请选择有效的视觉任务。')
     if not .1 <= threshold <= .9:
         raise HTTPException(400, '置信度阈值应在 0.1 到 0.9 之间。')
@@ -568,7 +569,7 @@ async def infer(task: str = Form(...), threshold: float = Form(.35), image: Uplo
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise HTTPException(400, '图片无法读取或分辨率过大，请换一张图片。')
     if inference_lock.locked():
-        raise HTTPException(429, '正在处理另一张图片，请稍后重试。')
+        raise HTTPException(429, INFERENCE_BUSY)
     async with inference_lock:
         try:
             return await run_in_threadpool(engine.infer, task, rgb, threshold)
@@ -605,22 +606,32 @@ async def semantic_compare(request: Request):
 @app.post('/api/courses/lesson-ten/generate')
 async def lesson_ten_generate(request: Request):
     from . import course_ten
+    return await course_text(request, course_ten.validate, course_ten.create)
+
+
+@app.post('/api/courses/notice/extract')
+async def notice_extract(request: Request):
+    from . import course_notice
+    return await course_text(request, course_notice.validate, course_notice.extract)
+
+
+async def course_text(request, validate, generate):
     try:
-        data = course_ten.validate(await request.json())
+        data = validate(await request.json())
     except (ValueError, UnicodeDecodeError, RecursionError) as exc:
-        raise HTTPException(400, str(exc) if type(exc) is ValueError else '创作请求格式无效。')
+        raise HTTPException(400, str(exc) if type(exc) is ValueError else '课程文字请求格式无效。')
     if inference_lock.locked():
         raise HTTPException(429, '本机正在处理另一项任务，请稍后重试。')
     async with inference_lock:
         try:
-            return await run_in_threadpool(course_ten.create, data)
+            return await run_in_threadpool(generate, data)
         except ValueError as exc:
             raise HTTPException(400, str(exc))
         except RuntimeError as exc:
             raise HTTPException(503, str(exc))
         except Exception:
-            logging.exception('Lesson ten generation failed')
-            raise HTTPException(500, '本次生成未完成，请稍后重试；没有生成备用诗稿。')
+            logging.exception('Course text generation failed')
+            raise HTTPException(500, '本次生成未完成，请稍后重试。')
 
 
 @app.post('/api/lab')
@@ -647,7 +658,7 @@ async def lab(lab_id: str = Form(...), action: str = Form(''), text: str = Form(
             except (ValueError, TypeError, RecursionError):
                 raise HTTPException(400, '对话记录格式无效，请新建对话后重试。')
         if inference_lock.locked():
-            raise HTTPException(429, '本机正在处理另一项文字体验，请稍后重试。')
+            raise HTTPException(429, INFERENCE_BUSY)
         async with inference_lock:
             worker = {'poetry': lambda: poetry(text, action or 'generate'), 'chat': lambda: chat(text, conversation), 'summary': lambda: summarize(text), 'translation': lambda: translate(text, action or 'auto')}[lab_id]
             try:
@@ -676,7 +687,7 @@ async def lab(lab_id: str = Form(...), action: str = Form(''), text: str = Form(
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
             raise HTTPException(400, '图片无法读取，请换一张清晰图片。')
         if inference_lock.locked():
-            raise HTTPException(429, '本机正在处理另一项体验，请稍后重试。')
+            raise HTTPException(429, INFERENCE_BUSY)
         async with inference_lock:
             try:
                 if lab_id == 'ocr': return await run_in_threadpool(ocr, picture)
@@ -834,6 +845,8 @@ from .course_four_api import routes as course_four_routes
 app.include_router(course_four_routes(inference_lock))
 from .course_twelve_api import routes as course_twelve_routes
 app.include_router(course_twelve_routes(inference_lock))
+from .prompt_image import routes as prompt_image_routes
+app.include_router(prompt_image_routes(inference_lock))
 
 app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
 

@@ -1,4 +1,6 @@
-"""Lazy CPU runtime for the local Qwen GGUF model."""
+"""Local GGUF runtime and optional loopback text service for two course tasks."""
+import http.client
+import json
 import os
 import re
 from .catalog import CHECKPOINTS
@@ -38,7 +40,7 @@ def chat_messages(model, prompt, system, history, max_tokens):
     return messages
 
 
-def generate(prompt, system='你是一个友善、准确、简洁的中文助手。', max_tokens=180, temperature=.65, history=None, grammar=None, require_complete=False):
+def generate(prompt, system='你是一个友善、准确、简洁的中文助手。', max_tokens=180, temperature=.65, history=None, grammar=None, require_complete=False, keep_raw=False):
     model = _get_model()
     if model is None: return None
     messages = (chat_messages(model, prompt, system, history, max_tokens) if history is not None else
@@ -54,10 +56,66 @@ def generate(prompt, system='你是一个友善、准确、简洁的中文助手
         choice = result['choices'][0]
         if require_complete and choice.get('finish_reason') == 'length':
             return None
-        return choice['message']['content'].strip()
+        raw = choice['message']['content']
+        return raw if keep_raw else raw.strip()
     except Exception as exc:
         global _load_error
         _load_error = str(exc); return None
+
+
+SERVICE_TIMEOUT = 90
+MAX_SERVICE_BYTES = 64 * 1024
+
+
+def _course_service(port, model, prompt, system, max_tokens, temperature):
+    # Fixed loopback address. Do not use system proxies or follow redirects.
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=SERVICE_TIMEOUT)
+    body = {'model': model, 'stream': False, 'reasoning_effort': 'none',
+            'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': prompt}],
+            'max_tokens': max_tokens, 'temperature': temperature}
+    try:
+        conn.request('POST', '/v1/chat/completions', json.dumps(body).encode(),
+                     {'Content-Type': 'application/json'})
+        with conn.getresponse() as response:
+            if response.status != 200:
+                raise RuntimeError(f'本机文本服务返回 HTTP {response.status}，请检查模型和服务配置。')
+            data = response.read(MAX_SERVICE_BYTES + 1)
+        if len(data) > MAX_SERVICE_BYTES:
+            raise RuntimeError('本机文本服务返回内容过长，请检查生成设置。')
+        result = json.loads(data)
+        choice = result['choices'][0]
+        if choice.get('finish_reason') != 'stop':
+            raise RuntimeError('本机文本服务未完成生成，请重试或检查生成设置。')
+        actual = result['model']
+        raw = choice['message']['content']
+        if not isinstance(actual, str) or not actual.strip() or not isinstance(raw, str) or not raw.strip():
+            raise ValueError()
+        return {'raw': raw, 'model': actual, 'source': '本机文本服务'}
+    except TimeoutError:
+        raise RuntimeError('本机文本服务响应超时，请稍后重试。') from None
+    except (OSError, http.client.HTTPException):
+        raise RuntimeError('无法连接本机文本服务，请检查端口和服务状态。') from None
+    except (KeyError, IndexError, AttributeError, TypeError, ValueError, RecursionError):
+        raise RuntimeError('本机文本服务返回格式无效，请检查模型名和回答内容。') from None
+    finally:
+        conn.close()
+
+
+def course_generate(task, prompt, *, system, max_tokens, temperature, grammar):
+    """Select only the explicitly configured service for this course task."""
+    prefix = {'notice': 'ZHIJUE_NOTICE', 'poem': 'ZHIJUE_POEM'}[task]
+    port = os.getenv(prefix + '_PORT', '').strip()
+    model = os.getenv(prefix + '_MODEL', '').strip()
+    if port or model:
+        if not (re.fullmatch(r'[0-9]{1,5}', port) and 1 <= int(port) <= 65535 and model):
+            raise RuntimeError(f'请同时配置有效的 {prefix}_PORT 和 {prefix}_MODEL，或同时清空以使用便携版。')
+        return _course_service(int(port), model, prompt, system, max_tokens, temperature)
+    raw = generate(prompt, system=system, max_tokens=max_tokens, temperature=temperature,
+                   history=[], grammar=grammar, require_complete=True, keep_raw=True)
+    if not raw or not raw.strip():
+        raise RuntimeError('便携版文本模型未能完成生成，请检查模型文件和运行组件后重试。')
+    return {'raw': raw, 'model': MODEL_LABEL, 'source': '便携版 GGUF'}
+
 
 def status():
     return {'available': model_available(), 'loaded': _model is not None,

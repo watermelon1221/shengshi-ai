@@ -18,10 +18,75 @@
   function tick(){if(!playing||!root)return;advance();if(state.phase===4)pause();else timer=setTimeout(tick,850);}
   function play(){pause();if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){state.phase=4;attention();return;}playing=true;tick();}
   function reset(){pause();state.phase=0;attention();}
+  const example=window.NNAttentionContent.scalarExample;
+  const scalar=state.scalar={weights:example.weights,values:[...example.values],answer:null,result:null};
+  function scalarPractice(){
+   const host=n('ScalarVisual');
+   host.innerHTML=`<form autocomplete="off">
+    <div class="nna16-values">${example.weights.map((w,i)=>`<label class="course-field">值 ${i+1} · 权重 ${w}
+     <input type="number" min="-100" max="100" required data-nna16-value="${i}"></label>`).join('')}</div>
+    <div class="course-actions">
+     <label class="course-field">我的手算结果<input id="nna16Guess" type="number" step="any" required placeholder="填入加权和"></label>
+     <button type="submit" class="course-button primary">核对手算</button>
+     <button type="button" class="course-button secondary" id="nna16Original">恢复原题</button>
+    </div>
+    <p class="nna16-caption">三个值都可以改，范围为 −100 到 100 的整数。仅原题有模型历史回答。</p>
+   </form><div id="nna16ScalarResult" role="status" aria-atomic="true"></div>`;
+   const form=host.querySelector('form'),inputs=[...form.querySelectorAll('[data-nna16-value]')];
+   const guess=n('Guess'),result=n('ScalarResult');
+   function draw(){
+    const check=scalar.result;
+    if(!check){result.replaceChildren();return;}
+    const {terms,output,weightSum,matches,history}=check;
+    const signed=x=>x<0?'('+f(x)+')':f(x);
+    const products=example.weights.map((w,i)=>f(w)+' × '+signed(scalar.values[i]));
+    result.innerHTML=`<p class="nna16-equation">
+     <b>${matches?'你的手算和复算结果一致。':'你的手算和复算结果不同，请逐项核对。'}</b><br>
+     ${products.join(' + ')} = ${terms.map(signed).join(' + ')} = <b>${f(output)}</b><br>
+     只把权重相加，得到 ${example.weights.join(' + ')} = ${f(weightSum)}。
+    </p>`;
+    if(!history){
+     result.insertAdjacentHTML('beforeend','<p>这组值已经改变，本次只核对手算和程序的乘加结果。</p>');
+     return;
+    }
+    result.insertAdjacentHTML('beforeend',`<h4>历史模型回答</h4><blockquote></blockquote>
+     <p class="nna16-caption">${history.model} · ${history.source} · 本次没有调用聊天模型</p>
+     <p>${history.matches?'原答的加权和正确。':`原答列对了乘式，但在求和时误写成 ${history.reported}，三项实际相加得到 ${f(output)}。`}
+     原答还混淆了加权输出和权重和。权重和 ${f(weightSum)} 表示分配给三个位置的总份额。</p>`);
+    result.querySelector('blockquote').textContent=history.answer;
+   }
+   function restore(){
+    inputs.forEach((input,i)=>input.value=scalar.values[i]??'');
+    guess.value=scalar.answer??'';
+    draw();
+   }
+   form.addEventListener('input',event=>{
+    if(event.target!==guess){
+     scalar.values=inputs.map(input=>input.value===''?null:input.valueAsNumber);
+     guess.value='';
+    }
+    scalar.answer=guess.value===''?null:guess.valueAsNumber;
+    scalar.result=null;
+    draw();
+   });
+   form.addEventListener('submit',event=>{
+    event.preventDefault();
+    scalar.result=K.checkScalar(example,scalar.values,scalar.answer);
+    draw();
+   });
+   n('Original').addEventListener('click',()=>{
+    scalar.values=[...example.values];
+    scalar.answer=scalar.result=null;
+    restore();
+    guess.focus();
+   });
+   restore();
+  }
   function mount(el){root=el;
    n('ContextVisual').innerHTML=`<section class="nna16-visual"><h3>同一个“图书”，放在不同上下文里</h3><label class="course-field">选择本课配图使用的文本<select id="nna16Context"><option value="阅读">学生 阅读 图书</option><option value="整理">学生 整理 图书</option></select></label><div id="nna16ContextCards"></div><p class="nna16-caption">切换文本会更新Q/K/V与遮挡演示，并从匹配计算第0步重新开始；Python保持原样。</p></section>`;
    n('ProjectionVisual').innerHTML=`<section class="nna16-visual"><h3>点一个词，查看三种变换怎样算</h3><table class="ml-table nna16-projections"><thead><tr><th>词元</th><th>输入x</th><th>查询q</th><th>键k</th><th>值v</th></tr></thead><tbody id="nna16ProjectRows"></tbody></table><div id="nna16ProjectDetails"></div></section>`;
    n('AttentionVisual').innerHTML=`<section class="nna16-visual"><h3>一个查询，逐步算出一行注意力</h3><label class="course-field">当前从哪个位置发出查询？<select id="nna16Query"></select></label><div class="course-actions">${btn('step','计算下一步',true)}${btn('play','自动演示',true)}${btn('pause','暂停')}${btn('reset','从匹配重新开始')}</div><p id="nna16Progress" role="status"></p><div id="nna16Connections"></div><table class="ml-table nna16-attention-table"><thead><tr><th>来源</th><th>键k</th><th>匹配分数s</th><th>权重α</th><th>值v</th><th>加权贡献αv</th></tr></thead><tbody id="nna16AttentionRows"></tbody></table><div id="nna16SourceCalculation"></div><div id="nna16Output"></div><p class="nna16-caption">这一段默认双向、无位置信息；下节另设因果遮挡对照，不会悄悄改变这里的计算。</p></section>`;
+   scalarPractice();
    n('ComparisonVisual').innerHTML='<section class="nna16-visual"><h3>保留图书的输入，只换中间词</h3><div id="nna16ComparisonContent"></div></section>';
    n('PositionVisual').innerHTML='<label class="course-field">是否加上本课人为位置向量？<select id="nna16Position"><option value="off">不加位置，只看内容</option><option value="on">加P₀、P₁、P₂作对照</option></select></label><div id="nna16PositionContent"></div>';
    n('BlockVisual').innerHTML=`<section class="nna16-visual"><h3>一种常见Transformer模块 · 结构示意</h3><div class="nna16-block">${[['词向量 + 位置信息','得到每个位置的输入X'],['自注意力（多头 + 输出投影）','各位置汇总其他可见位置的信息'],['残差相加：X + 注意力分支输出','保留原输入并加入新信息'],['LayerNorm','在每位置的特征维度归一化'],['前馈网络 FFN','各位置共享参数的非线性变换'],['残差相加 + LayerNorm','再加回FFN输入，形成模块输出']].map(([title,description],i)=>`<div><small>${i+1}</small><b>${title}</b><span>${description}</span></div>`).join('')}</div><p class="nna16-caption">主线手算只到一个注意力头的加权汇总，未执行本图完整数值。前馈网络不会在这一步直接混合不同位置，位置间联系主要由注意力建立。</p></section>`;

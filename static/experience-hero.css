@@ -4,3 +4,49 @@
 .hero[data-hero-theme]:not([data-hero-theme="vision"]) .hero-art{margin-left:24px}
 @media(max-width:1100px) and (min-width:651px){.hero[data-hero-theme]:not([data-hero-theme="vision"]) h2>span{display:block}.hero[data-hero-theme]:not([data-hero-theme="vision"]) .hero-art{margin-left:10px}}
 @media(max-width:650px){.hero[data-hero-theme]:not([data-hero-theme="vision"]) .hero-copy{max-width:90%}.hero[data-hero-theme]:not([data-hero-theme="vision"]) .hero-art{right:-35px;opacity:.3;margin:0}.hero[data-hero-theme]:not([data-hero-theme="vision"]) h2{max-width:260px}}
+
+/* Keep both destinations readable at classroom projection sizes. */
+#experiencePage .page-description,
+#experiencePage .feature-heading>span,
+#introButton {font-size:14px;color:#595b72}
+#experienceHero .hero-label {font-size:13px;color:#65538a}
+#experienceHero p {font-size:16px;line-height:1.7;color:#534c68}
+#experienceHero h2>span {color:#6948ad}
+.hero-actions {display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:18px}
+.hero-actions>* {
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  margin:0;padding:11px 18px;min-height:44px;border:1px solid #684cba;
+  font-size:15px;line-height:1.4;font-weight:600;color:#fff;
+  border-radius:9px;background:#684cba;
+}
+.hero-actions .icon {width:18px;height:18px;flex:none}
+.hero-actions .hero-action {background:white;color:#573e9d;box-shadow:none}
+.hero-actions .hero-action:hover {background:#f9f7ff}
+#heroCourses:hover {background:#523997}
+#experiencePage .feature-heading h2 {font-size:18px}
+#experiencePage .count-badge {font-size:13px;color:#5b4974}
+#taskGrid .task-category-label {font-size:15px;color:#5c4c78}
+#taskGrid .task-card :is(strong,small) {white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+#taskGrid .task-card strong {font-size:15px}
+#taskGrid .task-card small {font-size:13px;color:#5d5f73}
+#taskGrid .not-ready {font-size:12px;color:#885016}
+@media(max-width:920px) {
+  #experienceHero .hero-copy {max-width:none}
+  #experienceHero .hero-art {display:none}
+  #experienceHero h2>span {display:inline}
+}
+@media(max-width:650px) {
+  #experiencePage .section-heading {padding-left:18px}
+  #taskGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #taskGrid .task-card {display:grid;grid-template-columns:auto 1fr;gap:4px 8px;padding:12px;align-content:center}
+  #taskGrid .task-card strong {font-size:14px}
+  #taskGrid .not-ready {position:static;grid-column:2;font-size:12px}
+  #taskGrid .selected-check {position:static;grid-column:2}
+}
+@media(max-width:520px) {
+  #experienceHero {padding:20px}
+  #experienceHero p {font-size:14px}
+  .hero-actions {gap:8px}
+  .hero-actions>* {width:100%;font-size:14px}
+  #experiencePage .feature-heading {align-items:flex-start;flex-direction:column;gap:6px}
+}

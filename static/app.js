@@ -166,6 +166,8 @@ function allTasks() {
 }
 function drawTaskCards() {
   window.ExperienceHero?.render(selectedCategory);
+  const current = taskInfo();
+  $('heroExperience').textContent = current ? '自由体验 · ' + current.name : '自由体验';
   $('taskGrid').replaceChildren();
   const list = allTasks().filter(task => selectedCategory === 'all' || (task.category || '视觉智能') === selectedCategory);
   $('taskCount').textContent = String(list.length).padStart(2,'0');
@@ -206,11 +208,21 @@ function resetResult() {
   $('resultContent').hidden = true;
   $('resultLoading').hidden = true;
   $('errorMessage').hidden = true;
+  $('errorMessage').replaceChildren();
   $('resultStatus').textContent = '等待开始';
   $('resultStatus').className = 'result-status';
 }
+function showImageRetry(error, status, detail, retry) {
+  status.textContent = '本机忙碌';
+  error.textContent = typeof detail === 'string' ? detail : '本机忙碌，请稍后重试。';
+  const button = labElement('button', 'secondary-button image-retry', '用原图重试');
+  button.type = 'button';
+  button.addEventListener('click', retry);
+  error.append(labElement('div', '', '已保留当前图片，无需重新上传。'), button);
+  error.hidden = false;
+}
 function selectTask(id) {
-  if (busy) { toast('这一张还在识别中，请稍等片刻。'); return; }
+  if (busy) { toast('当前任务还在处理中，请稍等片刻。'); return; }
   if (!allTasks().some(task => task.id === id && task.implemented!==false)) return;
   $('pendingCategoryWorkspace').hidden=true;
   document.querySelector('#experiencePage .hero').hidden=false;
@@ -473,6 +485,7 @@ function labField(label, id, placeholder, rows = 4) {
   wrap.append(input); return wrap;
 }
 function renderLab(lab) {
+  if (labFile) URL.revokeObjectURL($('labImagePreview').src);
   labFile = null; speechListening = false; speechRecognition?.stop?.(); speechRecognition = null;
   $('labCategory').textContent = lab.category || 'AI 智能';
   $('labTitle').textContent = lab.name; $('labSubtitle').textContent = lab.subtitle; $('labModel').textContent = lab.model; $('labHint').textContent = lab.hint;
@@ -492,7 +505,16 @@ function renderLab(lab) {
     const row = labElement('div', 'lab-upload-row'); row.append(choose, fileName); form.append(row, picker);
     const preview = labElement('img', 'lab-image-preview'); preview.hidden = true; preview.id = 'labImagePreview'; preview.alt = '待处理图片'; form.append(preview);
     choose.addEventListener('click', () => picker.click());
-    picker.addEventListener('change', () => { const file = picker.files?.[0]; if (!file) return; if (!file.type.startsWith('image/') || file.size > 12 * 1024 * 1024) { toast('请选择 12 MB 以内的图片。'); return; } labFile = file; fileName.textContent = file.name; preview.src = URL.createObjectURL(file); preview.hidden = false; });
+    picker.addEventListener('change', () => {
+      const file = picker.files?.[0];
+      if (!file || busy) return;
+      if (!file.type.startsWith('image/') || file.size > 12 * 1024 * 1024) { toast('请选择 12 MB 以内的图片。'); return; }
+      if (labFile) URL.revokeObjectURL(preview.src);
+      labFile = file; fileName.textContent = file.name; preview.src = URL.createObjectURL(file); preview.hidden = false;
+      $('labStatus').textContent = '等待处理';
+      $('labResultContent').hidden = true; $('labResultEmpty').hidden = false;
+      $('labError').hidden = true; $('labError').replaceChildren();
+    });
     form.append(labButton(lab.id === 'ocr' ? '开始识别文字' : lab.id === 'qr' ? '识别二维码' : '提取主色', 'submit'));
   } else if (lab.id === 'poetry') {
     form.append(labField('写诗主题', 'labText', '例如：春日校园、月夜思乡、珍惜友情（最多80字）', 3)); $('labText').maxLength = 80;
@@ -606,9 +628,23 @@ async function submitLab(action = '') {
   if (labId === 'translation' && text.trim().length > 500) { toast('原文最多500字，请分段翻译。'); return; }
   if (['ocr','qr','palette'].includes(labId) && !labFile) { toast('请先选择一张图片。'); return; }
   busy = true; $('labStatus').textContent = labId === 'translation' ? '本机 Qwen 正在翻译…' : ['poetry','chat','summary'].includes(labId) ? '加载 Qwen 模型并生成中…' : '处理中'; $('labError').hidden = true;
-  const pendingControls = ['poetry','translation'].includes(labId) ? [...$('labForm').querySelectorAll('button,select,textarea')] : []; pendingControls.forEach(control => { control.disabled = true; }); $('labResultContent').setAttribute('aria-busy', 'true');
+  $('labError').replaceChildren();
+  const pendingControls = (labFile || ['poetry','translation'].includes(labId))
+    ? $('labForm').querySelectorAll('button,select,textarea,input') : [];
+  pendingControls.forEach(control => { control.disabled = true; });
+  $('labResultContent').setAttribute('aria-busy', 'true');
   const form = new FormData(); form.append('lab_id', labId); form.append('action', labId === 'translation' ? $('translationDirection').value : action || 'generate'); form.append('text', text); if (labFile) form.append('image', labFile);
-  try { const response = await fetch('/api/lab', {method:'POST', body:form}); const result = await response.json(); if (!response.ok) throw new Error(result.detail || '体验处理失败，请重试。'); currentResult = result; renderLabResult(result, labId); }
+  try {
+    const response = await fetch('/api/lab', {method:'POST', body:form});
+    const result = await response.json();
+    if (labFile && response.status === 429) {
+      $('labResultContent').hidden = true; $('labResultEmpty').hidden = true;
+      showImageRetry($('labError'), $('labStatus'), result.detail, () => submitLab(action));
+      return;
+    }
+    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '体验处理失败，请检查输入后重试。');
+    currentResult = result; renderLabResult(result, labId);
+  }
   catch (error) { $('labError').textContent = error.message || '无法连接本机服务。'; $('labError').hidden = false; $('labStatus').textContent = '请重试'; }
   finally { busy = false; pendingControls.forEach(control => { control.disabled = false; }); $('labResultContent').removeAttribute('aria-busy'); }
 }
@@ -632,7 +668,14 @@ function updateSamples() {
   $('samplesRow').replaceChildren(title);
   choices.forEach(([file, name]) => {
     const button = document.createElement('button'); button.className = 'sample-button'; button.dataset.sample = file;
-    const img = document.createElement('img'); img.src = '/static/samples/' + file; img.alt = ''; img.width = 26; img.height = 26;
+    const img = document.createElement('img'); img.alt = ''; img.width = 26; img.height = 26;
+    img.onerror = () => {
+      // A previous task's thumbnail can finish after the student switches tasks.
+      if (!button.isConnected) return;
+      button.remove();
+      if (!$('samplesRow').querySelector('button')) title.textContent = '没有本机示例图，请选择一张可用的图片。';
+    };
+    img.src = '/static/samples/' + file;
     button.append(img, document.createTextNode(name));
     button.addEventListener('click', () => loadSample(file));
     $('samplesRow').append(button);
@@ -683,12 +726,12 @@ function setFile(file) {
 }
 async function loadSample(name) {
   if (busy) return;
-  const taskAtStart = selectedTask;
+  const taskAtStart = selectedTask, fileAtStart = selectedFile;
   try {
     const response = await fetch('/static/samples/' + name);
     if (!response.ok) throw new Error('示例图片暂不可用，请上传自己的图片。');
     const blob = await response.blob();
-    if (taskAtStart !== selectedTask || busy) return;
+    if (taskAtStart !== selectedTask || source !== 'upload' || fileAtStart !== selectedFile || busy) return;
     setFile(new File([blob], name, { type: 'image/jpeg' }));
   } catch (error) { toast(error.message); }
 }
@@ -763,31 +806,35 @@ clearDrawing();
 
 async function infer() {
   if (busy || source === 'camera' || selectedTask === 'surf') return;
-  let file = selectedFile;
-  if (source === 'draw') {
-    if (!hasDrawing) return;
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) { toast('画板图片未能生成，请重试。'); return; }
-    file = new File([blob], selectedTask === 'doodle' ? '我的涂鸦.png' : '手写数字.png', {type:'image/png'});
-  }
-  if (!file || busy) return;
+  if (source === 'draw' ? !hasDrawing : !selectedFile) return;
+  drawing = false;
   busy = true; resetResult(); updateInferButton();
   document.querySelectorAll('.task-card,.source-tab,.sample-button,#replaceButton,#dropzone,#threshold').forEach(e => {e.disabled=true;});
   $('resultEmpty').hidden = true; $('resultLoading').hidden = false;
   $('resultStatus').textContent = '识别中';
-  const form = new FormData(); form.append('image',file);form.append('task',selectedTask);form.append('threshold',Number($('threshold').value)/100);
   const controller = new AbortController();
   resultTimer = setTimeout(() => controller.abort(), 180000);
   try {
+    let file = selectedFile;
+    if (source === 'draw') {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('画板图片未能生成，请重试。');
+      file = new File([blob], selectedTask === 'doodle' ? '我的涂鸦.png' : '手写数字.png', {type:'image/png'});
+    }
+    const form = new FormData(); form.append('image',file);form.append('task',selectedTask);form.append('threshold',Number($('threshold').value)/100);
     const response = await fetch('/api/infer', {method:'POST',body:form,signal:controller.signal});
     let result;
     try { result = await response.json(); } catch { throw new Error('服务返回异常，请查看启动窗口是否仍在运行。'); }
+    if (response.status === 429) {
+      $('resultLoading').hidden = true;
+      showImageRetry($('errorMessage'), $('resultStatus'), result.detail, infer);
+      return;
+    }
     if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '图片处理失败，请检查输入后重试。');
     currentResult = result;
     renderResult(result);
   } catch(error) {
     $('resultLoading').hidden = true;
-    $('resultEmpty').hidden = false;
     $('errorMessage').textContent = error.name === 'AbortError' ? '处理时间较长，请检查启动窗口，稍后重新尝试。' : error.message === 'Failed to fetch' ? '无法连接本机服务，请确认启动窗口仍在运行。' : error.message;
     $('errorMessage').hidden = false;
     $('resultStatus').textContent = '请重试';
@@ -828,7 +875,7 @@ function navigate(page) {
   if(window.Courses?.locked){toast('正在保存课程素材，请稍等完成后再切换。');return false;}
   if(window.DetectionAnnotator?.locked || window.DetectionWorkshop?.locked){toast('请等待当前标注保存或训练完成。');return false;}
   if(window.Workshop?.locked || window.DatasetLibrary?.locked || window.TabularWorkshop?.locked){toast('正在保存或训练，请稍等完成后再切换。');return false;}
-  if(busy){toast('这一张还在识别中，请稍等片刻。');return;}
+  if(busy){toast('当前任务还在处理中，请稍等片刻。');return;}
   window.Courses?.deactivate();
   stopCamera();
   speechRecognition?.abort?.(); speechRecognition = null; speechListening = false; window.speechSynthesis?.cancel();
@@ -890,11 +937,15 @@ function navigate(page) {
   if(page === 'experience' && selectedTask === 'classification_metrics') window.MetricsExperience?.activate();
   if(page === 'experience' && selectedTask === 'meme') window.MemeExperience?.activate(taskInfo()?.ready !== false);
   if(page === 'experience' && selectedTask === 'surf') window.SurfExperience?.activate();
-  window.scrollTo({top:0,behavior:'smooth'});
+  window.scrollTo({top:0,behavior:page==='courses'?'instant':'smooth'});
+  window.Courses?.recordLocation(page);
 }
-document.querySelectorAll('.primary-item').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.page)));
+document.querySelectorAll('.primary-item').forEach(button=>button.addEventListener('click',()=>{
+  if(button.dataset.page==='courses'&&!$('coursesPage').hidden)window.Courses.openOverview();
+  else navigate(button.dataset.page);
+}));
 document.querySelectorAll('#secondaryNav .secondary-item').forEach(button=>button.addEventListener('click',()=>{
-  if(busy){toast('这一张还在识别中，请稍等片刻。');return;}
+  if(busy){toast('当前任务还在处理中，请稍等片刻。');return;}
   selectedCategory=button.dataset.category;
   document.querySelectorAll('#secondaryNav .secondary-item').forEach(item=>item.classList.toggle('active',item===button));
   const available=allTasks().filter(task=>task.implemented!==false&&(selectedCategory==='all'||(task.category||'视觉智能')===selectedCategory));
@@ -950,15 +1001,22 @@ $('threshold').addEventListener('input',()=>{$('thresholdValue').textContent=$('
 $('downloadButton').addEventListener('click',()=>{if(!currentResult)return;const link=document.createElement('a');link.href=currentResult.image;link.download=`省实AI-${currentResult.task_name}-${Date.now()}.jpg`;document.body.append(link);link.click();link.remove();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
 window.addEventListener('pagehide',()=>{stopCamera();if(previewUrl)URL.revokeObjectURL(previewUrl);});
+$('heroCourses').addEventListener('click', () => {
+  if (navigate('courses') === false || $('coursesPage').hidden) return;
+  window.Courses.openOverview();
+});
 selectTask('surf');
 async function checkHealth(){
   try{
     const response=await fetch('/api/health',{signal:AbortSignal.timeout(5000)});if(!response.ok)throw new Error();
     const health=await response.json();tasks=health.tasks;
+    if(health.version) $('appVersion').textContent='v'+health.version;
+    window.SurfExperience?.setTrackingAvailable(tasks.find(t => t.id === 'surf')?.ready !== false);
     const available=health.tasks.filter(task=>task.implemented!==false).length,pending=health.tasks.length-available;
     $('systemStatus').innerHTML='<i></i>';$('systemStatus').append(document.createTextNode(`本地运行 · ${health.ready_count}/${available} 就绪${pending?` · ${pending} 项待开放`:''}`));$('systemStatus').classList.remove('failed');
     drawTaskCards();updateInferButton();
   }catch{
+    window.SurfExperience?.setTrackingAvailable(null);
     $('systemStatus').innerHTML='<i></i>';$('systemStatus').append(document.createTextNode('服务未连接'));$('systemStatus').classList.add('failed');
   }
 }

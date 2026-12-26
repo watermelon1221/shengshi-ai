@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>动手学 AI · 省实 AI</title>
+  <link rel="icon" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/studio.css">
+  <script defer src="/static/nn-attention-core.js"></script>
+  <script defer src="/static/studio.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap">
+      <a class="brand" href="#courses"><span aria-hidden="true">✳</span> 省实 AI <b>动手学 AI</b></a>
+      <nav aria-label="站点"><a href="#courses" id="allLessons">全部实验</a><a href="/">返回首页 ↗</a></nav>
+    </div>
+  </header>
+  <main class="wrap" id="main">
+    <section id="catalog">
+      <section class="demo" aria-labelledby="challenge">
+        <div>
+          <p class="eyebrow">先试一道题　/　注意力机制</p>
+          <h1 tabindex="-1" id="challenge">“图书”没变，<br>它的表示会变吗？</h1>
+          <p>换掉中间的动词，观察“图书”分给每个词的权重。试着解释输出向量的变化。</p>
+          <div class="sentence" role="group" aria-label="选择动词">学生
+            <button aria-pressed="true" type="button">阅读</button>
+            <button aria-pressed="false" type="button">整理</button>图书
+          </div>
+          <a href="#23">追踪每一步乘加 →</a>
+        </div>
+        <div class="diagram" aria-live="polite">
+          <p>“图书”看向哪些词？</p>
+          <div id="attention"></div>
+          <div id="vectors"></div>
+          <p class="lab-note">二维教学模型 · 权重相加为 1，显示值已四舍五入。</p>
+        </div>
+      </section>
+      <header class="intro">
+        <div><p class="eyebrow" id="summary"></p><h2>选择你感兴趣的问题</h2></div>
+        <label>查找实验<input type="search" id="search" autocomplete="off" placeholder="例如，Transformer、误报"></label>
+      </header>
+      <nav id="topics" aria-label="按主题筛选"></nav>
+      <p id="matches" role="status"></p>
+      <div id="groups"></div>
+    </section>
+    <article id="lesson" hidden>
+      <header class="lesson-head">
+        <a href="#courses">← 全部实验</a>
+        <p class="eyebrow" id="theme"></p>
+        <h1 id="title" tabindex="-1"></h1>
+        <p id="objective"></p>
+        <span id="source"></span>
+      </header>
+      <div id="activity" aria-label="动手操作"></div>
+      <aside class="reflection">
+        <h2>把发现写下来</h2>
+        <label id="question" for="notes"></label>
+        <textarea id="notes" rows="3" maxlength="1800" placeholder="我改变了……第一次……第二次……我的证据是……"></textarea>
+        <div class="lab-row"><button id="export" type="button" disabled>下载本课记录</button><span class="lab-note">只下载你写的文字。切换实验前请先保存。</span></div>
+      </aside>
+      <nav id="adjacent" aria-label="相邻实验"></nav>
+    </article>
+    <noscript>请在启用 JavaScript 的浏览器中打开实验。</noscript>
+  </main>
+</body>
+</html>

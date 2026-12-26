@@ -113,7 +113,10 @@
  });}
  function suspend(){if(active&&state.busy)stop('页面已离开前台，执行已停止并清空Python变量。回来后可从头运行。');}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});window.addEventListener('blur',suspend);window.addEventListener('pagehide',()=>python.stop());
- window.MLLinearCourse={mount(element){root=element;active=true;bind();render();},deactivate(){if(state.busy)stop('已切换课程，运行停止并清空变量。代码与历史输出保留。');active=false;root=null;},canLeave(){return true;},get active(){return active;},get locked(){return false;}};
+ window.MLLinearCourse={
+   showOutline(element){state.view='outline';this.mount(element);},
+   showIntro(element){state.view='outline';window.MLIntroCourse.mount(element);},
+   mount(element){root=element;active=true;bind();render();},deactivate(){if(state.busy)stop('已切换课程，运行停止并清空变量。代码与历史输出保留。');active=false;root=null;},canLeave(){return true;},get active(){return active;},get locked(){return false;}};
 })();
 
 
