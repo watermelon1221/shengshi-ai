@@ -30,6 +30,7 @@ app = FastAPI(title='省实 AI · AI体验与训练工作坊', version='1.86.43'
 engine = Engine()
 # One inference at a time keeps memory and CPU usage predictable on classroom PCs.
 inference_lock = asyncio.Lock()
+INFERENCE_BUSY = '本机正在处理另一项任务，请稍后重试。'
 voice_lock = asyncio.Lock()
 assistant_lock = asyncio.Lock()
 training_tasks = set()
@@ -543,7 +544,7 @@ def workshop_share_page(token: str):
 
 @app.post('/api/infer')
 async def infer(task: str = Form(...), threshold: float = Form(.35), image: UploadFile = File(...)):
-    if task not in TASKS or TASKS[task].get('kind') in {'game', 'camera', 'audio', 'neural', 'coming'}:
+    if task not in TASKS or TASKS[task].get('kind') is not None:
         raise HTTPException(400, '请选择有效的视觉任务。')
     if not .1 <= threshold <= .9:
         raise HTTPException(400, '置信度阈值应在 0.1 到 0.9 之间。')
@@ -568,7 +569,7 @@ async def infer(task: str = Form(...), threshold: float = Form(.35), image: Uplo
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise HTTPException(400, '图片无法读取或分辨率过大，请换一张图片。')
     if inference_lock.locked():
-        raise HTTPException(429, '正在处理另一张图片，请稍后重试。')
+        raise HTTPException(429, INFERENCE_BUSY)
     async with inference_lock:
         try:
             return await run_in_threadpool(engine.infer, task, rgb, threshold)
@@ -647,7 +648,7 @@ async def lab(lab_id: str = Form(...), action: str = Form(''), text: str = Form(
             except (ValueError, TypeError, RecursionError):
                 raise HTTPException(400, '对话记录格式无效，请新建对话后重试。')
         if inference_lock.locked():
-            raise HTTPException(429, '本机正在处理另一项文字体验，请稍后重试。')
+            raise HTTPException(429, INFERENCE_BUSY)
         async with inference_lock:
             worker = {'poetry': lambda: poetry(text, action or 'generate'), 'chat': lambda: chat(text, conversation), 'summary': lambda: summarize(text), 'translation': lambda: translate(text, action or 'auto')}[lab_id]
             try:
@@ -676,7 +677,7 @@ async def lab(lab_id: str = Form(...), action: str = Form(''), text: str = Form(
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
             raise HTTPException(400, '图片无法读取，请换一张清晰图片。')
         if inference_lock.locked():
-            raise HTTPException(429, '本机正在处理另一项体验，请稍后重试。')
+            raise HTTPException(429, INFERENCE_BUSY)
         async with inference_lock:
             try:
                 if lab_id == 'ocr': return await run_in_threadpool(ocr, picture)
