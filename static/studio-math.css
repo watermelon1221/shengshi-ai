@@ -1,0 +1,39 @@
+/* Small, readable plots and controls for the numerical lessons. */
+.sm-live { margin-top: 1rem; font-variant-numeric: tabular-nums; }
+.sm-live > .lab-card { margin-top: 1rem; }
+.sm-live .lab-card, .sm-scroll, .sm-fields, .sm-slider { min-width: 0; }
+.sm-live .lab-result { margin-top: .8rem; overflow-wrap: anywhere; }
+.sm-scroll { overflow-x: auto; }
+.sm-projections { font-size: .9rem; color: var(--quiet); }
+.sm-projections summary { cursor: pointer; color: var(--accent); margin-bottom: .4rem; }
+.sm-scroll table { width: 100%; }
+.sm-scroll :is(td,th) { padding: .55rem .45rem; }
+.sm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+label.sm-slider { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: .65rem; }
+.sm-slider span { color: #6143a7; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.sm-notice { display: grid; grid-template-columns: auto 1fr; gap: .7rem; align-items: center; }
+.sm-slider input[type=range] { grid-column: 1/-1; width: 100%; min-width: 0; padding: 0; margin: .25rem 0; min-height: 1.6rem; accent-color: #7052bc; }
+.sm-chart { display: block; width: 100%; max-width: 410px; margin: .35rem auto; }
+.sm-chart text { fill: #544861; font-size: 11px; }
+.sm-meter { position: relative; overflow: hidden; height: 1rem; background: #ebe8f6; border-radius: .4rem; }
+.sm-meter > div { height: 100%; background: #7052bc; }
+.sm-meter::before { content: ''; position: absolute; left: 50%; height: 100%; width: 2px; background: #301f50; }
+.sm-grids, .sm-clouds { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; align-items: center; }
+.sm-matrix { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3px; width: 100%; max-width: 300px; margin: 0 auto; }
+.sm-matrix > button { padding: 0; margin: 0; display: grid; place-content: center; min-height: 0; min-width: 0; width: 100%; aspect-ratio: 1; background: #f1f0f8; color: #544861; font-size: .78rem; border: 0; border-radius: .25rem; }
+.sm-matrix > .sm-ink { color: white; background: #6a4cab; }
+.sm-matrix > .sm-neg { color: #844225; background: #fae4d2; }
+.sm-matrix > :is(.sm-focus,[aria-pressed=true]) { outline: 2px solid #d46a1d; outline-offset: 0; }
+.sm-matrix > button:is(:hover,:focus-visible) { background: #32254e; color: white; }
+.sm-products { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); text-align:center; gap: .4rem; }
+.sm-products span, .sm-words span { background: #f4f2fa; color: #57476d; padding: .55rem; border-radius: .45rem; font-size: .9rem; }
+.sm-words { display: flex; gap: .4rem; flex-wrap: wrap; }
+.sm-words .sm-shared { color: #176458; background: #e1f3ed; }
+.sm-clouds figure, .sm-live figure { margin: 0; min-width: 0; text-align: center; font-size: .85rem; }
+.sm-live figure .sm-chart { background: #faf9fd; border-radius: .6rem; }
+.sm-updates { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1050px) and (min-width: 761px), (max-width: 520px) {
+  .sm-grids { grid-template-columns: 1fr; }
+  .sm-scroll :is(td,th) { padding: .5rem .25rem; font-size: .8rem; }
+}
