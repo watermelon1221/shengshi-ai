@@ -156,7 +156,7 @@
    writeDraft();
  });
  root.addEventListener('keydown',e=>{if(!active)return;const n=e.target,id=n.dataset.nna16Code;if(id&&e.ctrlKey&&e.key==='Enter'){e.preventDefault();runChecked([id]);}if(id&&e.key==='Tab'){e.preventDefault();const a=n.selectionStart,b=n.selectionEnd;n.value=n.value.slice(0,a)+'    '+n.value.slice(b);n.selectionStart=n.selectionEnd=a+4;n.dispatchEvent(new Event('input',{bubbles:true}));}});
- root.addEventListener('click',e=>{if(!active)return;const n=e.target.closest('[data-nna16-action]');if(!n||n.disabled)return;const a=n.dataset.nna16Action;if(a==='back'){const el=root;deactivate();window.NNNeuronCourse.showOutline(el);return;}
+ root.addEventListener('click',e=>{if(!active)return;const n=e.target.closest('[data-nna16-action]');if(!n||n.disabled)return;const a=n.dataset.nna16Action;if(a==='back'){window.Courses.showNeuralOutline();return;}
  if(a==='run')runChecked([n.dataset.cell]);if(a==='all'||a==='restart-all')runChecked(state.cells.map(c=>c.id),a==='restart-all');if(a==='stop')stop();if(a==='reset')stop('Python变量已清空，历史输出标过期。');if(a==='run-help'){const target=$('nna16Cell-'+n.dataset.destination);if(target?.closest('details'))target.closest('details').open=true;target?.scrollIntoView?.({block:'start'});target?.querySelector('[data-nna16-action="run"]')?.focus?.({preventScroll:true});}
  if(a==='restore'){if(!state.restoreArmed){state.restoreArmed=true;n.textContent='确认恢复初始代码与输出';message('再次点击恢复代码和输出，已填说明保留。');return;}stop();state.cells=fresh();state.restoreArmed=false;state.message='代码已恢复，已填说明保留。';render();}
  if(a==='draft-jump')$('nna16DraftRestore').focus();

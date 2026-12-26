@@ -928,9 +928,13 @@ function navigate(page) {
   if(page === 'experience' && selectedTask === 'classification_metrics') window.MetricsExperience?.activate();
   if(page === 'experience' && selectedTask === 'meme') window.MemeExperience?.activate(taskInfo()?.ready !== false);
   if(page === 'experience' && selectedTask === 'surf') window.SurfExperience?.activate();
-  window.scrollTo({top:0,behavior:'smooth'});
+  window.scrollTo({top:0,behavior:page==='courses'?'instant':'smooth'});
+  window.Courses?.recordLocation(page);
 }
-document.querySelectorAll('.primary-item').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.page)));
+document.querySelectorAll('.primary-item').forEach(button=>button.addEventListener('click',()=>{
+  if(button.dataset.page==='courses'&&!$('coursesPage').hidden)window.Courses.openOverview();
+  else navigate(button.dataset.page);
+}));
 document.querySelectorAll('#secondaryNav .secondary-item').forEach(button=>button.addEventListener('click',()=>{
   if(busy){toast('当前任务还在处理中，请稍等片刻。');return;}
   selectedCategory=button.dataset.category;
