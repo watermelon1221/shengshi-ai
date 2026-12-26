@@ -9,6 +9,10 @@
 
 [用注意力课看这两条原则](docs/项目需求.md#两条教学原则)
 
+## 课堂试用
+
+想先试一节课？按[试用说明与复测记录](docs/课堂试用与复测.md)取得本轮固定版本，换一个动词，看看“图书”的表示发生了什么变化。第一项实验只需浏览器和 Python。
+
 ## 参与项目
 
 **[可独立开始的任务](https://github.com/xnftrone/shengshi-ai/issues?q=is%3Aissue%20is%3Aopen%20label%3A%E5%8F%AF%E7%8B%AC%E7%AB%8B%E5%BC%80%E5%A7%8B) · [按方向找任务](docs/任务看板.md) · [项目需求](docs/项目需求.md) · [提交改动](CONTRIBUTING.md)**
