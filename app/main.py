@@ -845,6 +845,8 @@ from .course_four_api import routes as course_four_routes
 app.include_router(course_four_routes(inference_lock))
 from .course_twelve_api import routes as course_twelve_routes
 app.include_router(course_twelve_routes(inference_lock))
+from .prompt_image import routes as prompt_image_routes
+app.include_router(prompt_image_routes(inference_lock))
 
 app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
 
