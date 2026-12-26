@@ -1,6 +1,7 @@
 """API regression without downloads. Set ZHIJUE_IMAGE_MODEL to test real inference too."""
 import asyncio
 import base64
+from contextlib import ExitStack
 import hashlib
 import io
 import os
@@ -26,7 +27,9 @@ class PromptImageTests(unittest.TestCase):
         app = FastAPI()
         self.lock = asyncio.Lock()
         app.include_router(image.routes(self.lock))
-        self.client = self.enterContext(TestClient(app))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.client = stack.enter_context(TestClient(app))
 
     def test_bad_input(self):
         with patch.object(image, 'generate') as run:

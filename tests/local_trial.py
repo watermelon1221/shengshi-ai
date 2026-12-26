@@ -32,6 +32,8 @@ class LocalTrial(unittest.TestCase):
 
     def test_workshop(self):
         # Keep a single training recipe for the portable and local acceptance paths.
+        sys.path.insert(0, str(ROOT / "tests"))
+        self.addCleanup(sys.path.pop, 0)
         import smoke
         smoke.AppSmokeTest.test_workshop(self)
 
