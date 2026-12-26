@@ -16,6 +16,14 @@ import preview
 
 
 class Onboarding(unittest.TestCase):
+    def setUp(self):
+        # Match bootstrap.ROOT, which is resolved. On macOS /var is a symlink
+        # to /private/var, so unnormalised fixtures appear outside the root.
+        physical = str(Path(tempfile.gettempdir()).resolve())
+        tempdir = patch.object(tempfile, "tempdir", physical)
+        tempdir.start()
+        self.addCleanup(tempdir.stop)
+
     def test_preview_is_static_only(self):
         server = preview.ThreadingHTTPServer(("127.0.0.1", 0), preview.Preview)
         self.addCleanup(server.server_close)

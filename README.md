@@ -35,6 +35,10 @@ git clone https://github.com/xnftrone/shengshi-ai.git
 cd shengshi-ai
 ```
 
+### 在 Mac 上运行本地模型与工作坊
+
+在 Apple Silicon Mac 上用 CPython 3.13 和 [本机依赖清单](requirements-local.txt)，可直接启动网站、RapidOCR 和工作坊的文本训练。另备本机 GGUF 可验证真实聊天。仓库和源码补丁都适用，详见[从空目录试跑与离线安装](docs/local-install.md)。
+
 ### 只看页面、改样式或讲义
 
 安装 Python 3.10+ 后，在仓库根目录运行：
@@ -106,3 +110,35 @@ Get-FileHash "$env:USERPROFILE\Downloads\shengshi-ai-portable-v1.86.43-windows-x
 | 数据和训练 | [数据集](app/dataset_library.py)、[工作坊](app/workshop.py)、[表格](app/tabular.py) |
 
 [原版源码标签](https://github.com/xnftrone/shengshi-ai/tree/portable-v1.86.43) · [原版实测与局限](docs/实测报告.md) · [第三方说明](THIRD_PARTY.md)。Git 克隆仅包含源码和项目文档，原版模型、运行库和配套素材通过 Release 附件单独分发。
+
+## 离线试运行包
+
+**制作端**需要 Git 和 Python 3.10+。从干净检出运行以下命令。只向获授权的同学交接源码补丁 ZIP、提交号和 ZIP 的 SHA-256，Windows 试用端可另行下载上方原版资源。macOS 试用端可按[本机试跑说明](docs/local-install.md)自行准备 Python 依赖和模型。
+
+```powershell
+python -B .\scripts\package_trial.py ".\dist\省实 AI 试运行.zip"
+```
+
+在 macOS 上用 `python3 -B scripts/package_trial.py "dist/省实 AI 试运行.zip"`。
+
+打包从 `HEAD` 读取允许的应用、课程、预览、启动和校验文件及第三方说明。输出文件须尚不存在。相同提交在同一环境下换文件名重复构建，ZIP 的 SHA-256 应一致。`trial-manifest.json` 记录提交号、相对路径、文件哈希及需另行提供的资源。用 `python -B tests/test_package_trial.py` 可在临时 Git 仓库中用合成资源验证构建、安装和失败清理。
+
+**Windows 试用端**无需 Git。先核对 `Get-FileHash "D:\交接\省实 AI 试运行.zip" -Algorithm SHA256` 与交接值一致，再将补丁解压到新目录。只需静态预览时可用系统 Python 运行解压目录中的 `scripts\preview.py`。
+
+```powershell
+$patch = "D:\省实 源码补丁"
+$trial = "D:\省实 试运行"
+Expand-Archive -LiteralPath "D:\交接\省实 AI 试运行.zip" -DestinationPath $patch -ErrorAction Stop
+
+# 已装 Python 3.10+ 可直接读原 ZIP。否则改用原版解压目录。
+$original = "$env:USERPROFILE\Downloads\shengshi-ai-portable-v1.86.43-windows-x64.zip"
+& "$patch\trial.cmd" $original $trial
+if ($LASTEXITCODE -ne 0) { throw "试装失败，请先检查上方提示" }
+& "$trial\runtime\python.exe" -X utf8 -B "$trial\tests\smoke.py"
+if ($LASTEXITCODE -ne 0) { throw "冒烟检查失败，请保留输出排查" }
+& "$trial\dev.cmd"
+```
+
+- 原包、补丁、试运行目录需分开。试运行目录应为空或尚不存在。安装先核对补丁文件和原清单指纹，再逐个校验并导入 `runtime/`、`assets/`、`checkpoints/`、`static/courses/`、`static/samples/`、`static/vendor/`。缺件或校验失败时按提示检查对应文件，换回完整的 v1.86.43 原包或补丁后重试。
+- 补丁不含模型、Git 历史、学生作品或本机服务配置。新模型、独立生图引擎和本机凭据需另外准备，放在打包目录之外。安装成功才生成 `.local/resources.ok`，试用数据只写入试运行目录的 `.local/data/`。
+- 复核首页、健康检查和手写数字示例（首选 7）。进入“神经网络与生成”第 16 课，按顺序运行三格 Python，核对实际输出。Ctrl+C 停止。换空目录即可复测，原版保持不变。
