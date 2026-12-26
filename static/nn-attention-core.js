@@ -7,5 +7,17 @@
  function run(context='阅读',causal=false){if(!['阅读','整理'].includes(context))throw Error('请选择阅读或整理');const words=['学生',context,'图书'],X=words.map(w=>[...embeddings[w]]);return{context,words,...compute(X,causal)};}
  function row(context='阅读',query=2,causal=false){if(!Number.isInteger(query)||query<0||query>2)throw Error('查询位置越界');const r=run(context,causal);return{...r,query,q:r.Q[query],dot:r.dots[query],score:r.scores[query],alpha:r.weights[query],output:r.Z[query],contributions:r.V.map((v,j)=>v.map(x=>x*r.weights[query][j]))};}
  function permutation(withPosition=false){const wordsA=['学生','阅读','图书'],wordsB=['阅读','学生','图书'],input=words=>words.map((w,i)=>embeddings[w].map((v,j)=>v+(withPosition?positions[i][j]:0))),a=compute(input(wordsA)),b=compute(input(wordsB));return{withPosition,positions:snapshot(positions),wordsA,wordsB,a,b,bookA:a.Z[2],bookB:b.Z[2]};}
- return{snapshot,WQ,WK,WV,embeddings,positions,multiply,softmax,compute,run,row,permutation};
+ function checkScalar(example,values,answer){
+  const {weights,history}=example;
+  const output=multiply([weights],values.map(v=>[v]))[0][0];
+  const original=values.every((v,i)=>v===example.values[i]);
+  const matches=value=>Math.abs(output-value)<=1e-6;
+  return {
+   terms:weights.map((weight,i)=>weight*values[i]),
+   weightSum:weights.reduce((a,b)=>a+b,0),output,
+   matches:matches(answer),
+   history:original?{...history,matches:matches(history.reported)}:null
+  };
+ }
+ return{snapshot,WQ,WK,WV,embeddings,positions,multiply,softmax,compute,run,row,permutation,checkScalar};
 });
