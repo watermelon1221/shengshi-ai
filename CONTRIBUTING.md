@@ -35,6 +35,10 @@ git push -u origin HEAD
 python tests/check_source.py
 python -B tests/onboarding.py
 node tests/check_js.cjs
+node tests/learning_path.cjs
+node tests/attention_check.cjs
+node tests/knn.cjs
+node tests/voice_assistant.cjs
 
 # 完整环境：使用临时目录，不写学生作品
 .\runtime\python.exe -X utf8 -B tests\smoke.py
@@ -42,6 +46,27 @@ node tests/check_js.cjs
 # 可选：开发服务空闲时重跑原版接口样例（包含并发测试）
 .\runtime\python.exe -X utf8 -B scripts\benchmark.py --port 8001 --output .local\results.json
 ```
+
+### 无模型回归测试
+
+[GitHub Actions](.github/workflows/ci.yml) 在提交 PR、更新 PR 或推送到 main 时执行上述源码和课程逻辑检查，并在 Windows 和 Linux 上测试接口与打包流程。可从 Actions 手动运行。CI 使用 Python 3.11 和 Node.js 24，无需便携包、模型权重或外部推理服务。
+
+在 Windows 上从仓库根目录运行以下命令。请为测试单独建环境，避免与便携版的 OpenCV 混装。
+
+```powershell
+py -3.11 -m venv .local\ci
+.\.local\ci\Scripts\python.exe -m pip install --only-binary=":all:" -r tests/requirements.txt
+.\.local\ci\Scripts\python.exe -X utf8 -B -m unittest discover -s tests -p "test_*.py" -v
+```
+
+浏览器回归使用已安装的 Chrome。脚本会在本机空闲端口启动静态预览，结束后自动关闭。它检查宽窄窗口下的 24 个实验入口、近邻投票、计时器、记录导出，以及模拟服务繁忙后原样重试等交互。
+
+```powershell
+npm install --prefix .local --ignore-scripts --no-audit --no-fund playwright@1.66.1
+python -X utf8 -B tests/browser_preview.py
+```
+
+缺少资源时，Python 会跳过真实数字模型、RapidOCR、GGUF 和文生图测试。浏览器中的模型回复来自测试脚本。实际推理请按[课堂试用与复测](docs/课堂试用与复测.md)另行验证。
 
 ## 资源与隐私
 

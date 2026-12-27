@@ -45,6 +45,20 @@ async function verify(browser, viewport) {
     assert.equal(res.status(), 200, await res.text());
     return res.json();
   };
+  async function retryBusy(api, key, reply, checkInput) {
+    const requests = [];
+    const detail = '本机正在处理另一项任务，请稍后重试。';
+    await page.route('**/api/' + api, route => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill(requests.length === 1 ? {status: 429, json: {detail}} : {json: reply});
+    }, {times: 2});
+    await click(key);
+    await status.filter({hasText: detail}).waitFor();
+    assert.ok(await page.isEnabled('[data-' + key + ']'));
+    await checkInput();
+    await returned(api, key);
+    assert.deepEqual(requests[1], requests[0]);
+  }
 
   await open(12);
   await page.waitForFunction(() => !document.querySelector('[data-engine-note]').textContent.includes('正在检查'));
@@ -93,6 +107,19 @@ async function verify(browser, viewport) {
       await click('stop-timer');
     }
   }
+  await page.fill('[data-command]', '倒计时一分半');
+  await click('parse');
+  assert.match(await page.innerText('[data-intent]'), /90 秒/);
+  assert.ok(await page.isEnabled('[data-execute]'));
+  await click('execute');
+  assert.equal(await page.innerText('[data-clock]'), '01:30');
+  await click('stop-timer');
+  for (const command of ['倒计时负三十秒', '倒计时-30秒']) {
+    await page.fill('[data-command]', command);
+    await click('parse');
+    assert.ok(await page.isDisabled('[data-execute]'));
+    assert.match(await page.innerText('[data-intent]'), /负数/);
+  }
   assert.match(await download(page), /半分钟/);
 
   for (const id of [11,26]) {
@@ -100,6 +127,19 @@ async function verify(browser, viewport) {
     if (!live) {
       await click('ocr');
       await status.filter({hasText: '接口未就绪'}).waitFor();
+      if (id === 26) {
+        const text = '阅读活动改到15:00，地点A203';
+        await page.route('**/api/lab', route => route.fulfill({
+          json: {text, count: 1, lines: [{text}]}
+        }), {times: 1});
+        await returned('lab', 'ocr');
+        const answer = {time: '15:00', location: 'A203', raw: '15:00 A203', model: 'test', source: 'test'};
+        await retryBusy('courses/notice/extract', 'extract', answer, async () => {
+          assert.ok((await page.innerText('.media-line')).includes(text));
+        });
+        await page.click('[data-answer] summary');
+        assert.equal(await page.innerText('[data-answer] pre'), answer.raw);
+      }
       continue;
     }
     for (const condition of (id === 11 ? ['clear', 'blur', 'strong', 'other'] : ['clear', 'masked'])) {
@@ -158,10 +198,17 @@ async function verify(browser, viewport) {
   } else {
     await click('mode="simple"');
     await status.filter({hasText: '未接通课程文本服务'}).waitFor();
+    const theme = '秋天的操场';
+    const draft = {raw: '风吹跑道边', format: {counts: [5], passed: false}, source: 'test', model: 'test'};
+    await page.fill('[data-brief="theme"]', theme);
+    await retryBusy('courses/lesson-ten/generate', 'mode="simple"', draft, async () => {
+      assert.equal(await page.inputValue('[data-brief="theme"]'), theme);
+    });
+    assert.equal(await page.innerText('[data-draft="simple"] .media-verse'), draft.raw);
   }
   assert.deepEqual(errors, []);
   await page.close();
-  console.log('OK', viewport, live ? 'live OCR and text' : 'unavailable backends');
+  console.log('OK', viewport, live ? 'live OCR and text' : 'unavailable backends and text retries');
 }
 
 (async () => {

@@ -16,7 +16,7 @@ from starlette.responses import JSONResponse
 from .catalog import ROOT, TASKS, catalog
 from .inference import Engine
 from .labs import chat, ocr, palette, poetry, qr, summarize, translate
-from .llm import status as llm_status
+from .llm import CourseServiceBusy, status as llm_status
 from .workshop import (add_sample, create_dataset, dataset_samples, deploy, evaluate,
                        get_model, list_datasets, remove_sample, sample_path, shared_model,
                        train_dataset, update_class, project_detail, rename_project, delete_project)
@@ -621,12 +621,14 @@ async def course_text(request, validate, generate):
     except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         raise HTTPException(400, str(exc) if type(exc) is ValueError else '课程文字请求格式无效。')
     if inference_lock.locked():
-        raise HTTPException(429, '本机正在处理另一项任务，请稍后重试。')
+        raise HTTPException(429, INFERENCE_BUSY)
     async with inference_lock:
         try:
             return await run_in_threadpool(generate, data)
         except ValueError as exc:
             raise HTTPException(400, str(exc))
+        except CourseServiceBusy:
+            raise HTTPException(429, INFERENCE_BUSY)
         except RuntimeError as exc:
             raise HTTPException(503, str(exc))
         except Exception:

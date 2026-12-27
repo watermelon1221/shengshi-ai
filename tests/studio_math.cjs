@@ -40,6 +40,15 @@ async function exercise(browser) {
   await control('x').fill('8');
   await control('y').fill('4.5');
   assert.equal((await rows())[0][2], '0');
+  await control('x').fill('3.7');
+  await control('y').fill('4.4');
+  assert.equal((await rows())[0][0], 'T03');
+  assert.match(await text(), /甲 0 票，乙 1 票 → 乙/);
+  await control('k').selectOption('3');
+  await control('x').fill('4.8');
+  await control('y').fill('3.2');
+  assert.deepEqual((await rows()).map(row => row[0]), ['T03', 'T10', 'T04']);
+  assert.match(await text(), /甲 2 票，乙 1 票 → 甲/);
 
   await open(19);
   await control('rate').selectOption('0.5');

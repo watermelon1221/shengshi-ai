@@ -40,9 +40,17 @@
       if(/继续|恢复/.test(s))return{type:'timer',action:'resume'};
       if(/取消|清零|停止|结束/.test(s))return{type:'timer',action:'cancel'};
       if(/还剩|剩余|多久/.test(s))return{type:'timer',action:'status'};
-      let seconds=0;const pattern=/([\d.零〇一二两三四五六七八九十百千万点]+)(小时|分钟|分|秒钟|秒)/g;
-      for(const m of s.matchAll(pattern)){try{seconds+=number(m[1])*({'小时':3600,'分钟':60,'分':60,'秒钟':1,'秒':1}[m[2]]);}catch(e){return{type:'error',message:e.message};}}
-      if(/半分钟/.test(s))seconds+=30;
+      const units={小时:3600,分钟:60,分:60,秒钟:1,秒:1};
+      // “一分半”的半属于分钟，“一小时半分钟”的半则是下一段的数量。
+      const pattern=/([负負−－﹣-]?)([\d.零〇一二两三四五六七八九十百千万点]+|半)(小时|分钟|分|秒钟|秒)(半(?!小时|分|秒))?/g;
+      let seconds=0;
+      for(const [,sign,amount,unit,half] of s.matchAll(pattern)){
+        if(sign)return{type:'error',message:'计时时长不能是负数，请重新输入。'};
+        try{
+          const count=amount==='半' ? 0.5 : number(amount);
+          seconds+=(count+(half ? 0.5 : 0))*units[unit];
+        }catch(e){return{type:'error',message:e.message};}
+      }
       if(!seconds)return{type:'ask',pending:'timer',message:'要计时多久？例如“1分30秒”。'};
       if(seconds<1||seconds>7200)return{type:'error',message:'计时范围是1秒到2小时，请重新输入。'};
       return{type:'timer',action:'start',seconds:Math.round(seconds)};
