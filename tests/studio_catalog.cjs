@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {chromium} = require('playwright');
+const checkAlignment = require('./course_alignment.cjs');
 const url = 'http://127.0.0.1:' + Number(process.argv[2] || 8010);
 const images = process.argv.includes('--images');
 
@@ -101,5 +102,6 @@ async function check(browser, viewport) {
   try {
     await check(browser,{width:1366,height:768});
     await check(browser,{width:390,height:844});
+    await checkAlignment(browser, url);
   } finally { await browser.close(); }
 })().catch(error => {console.error(error); process.exitCode = 1;});

@@ -41,7 +41,7 @@
   const series=[
     {view:'intro',name:'AI入门与应用',symbol:'sparkles',count:outline.length,number:1,title:outline[0][0],
       task:'读一张校园通知，试两条语音指令，找出需要人来核对的地方。'},
-    {view:'machine',name:'机器学习入门',symbol:'database',count:window.MLLinearContent.outline.length,number:1,title:window.MLLinearContent.outline[0],
+    {view:'machine',name:'机器学习入门',symbol:'database',count:window.MLLinearContent.outline.length,number:'01',unit:'单元',title:window.MLLinearContent.outline[0],
       task:'给校园植物设置浇水门槛，再用新记录检验你的选择。',
       list:root=>window.MLLinearCourse.showOutline(root),start:root=>window.MLLinearCourse.showIntro(root)},
     {view:'neural',name:'神经网络与生成',symbol:'aperture',count:window.NNNeuronContent.outline.flatMap(([,titles])=>titles).length,number:16,title:window.NNAttentionContent.title,
@@ -51,28 +51,38 @@
       task:'选一条送书路线，记录每步奖励，看看下一次选择会怎样改变。',
       list:root=>window.RLIntroCourse.showOutline(root),start:root=>window.RLIntroCourse.showFirst(root)}
   ];
-  function learningPath(){
-    const {routes, lessons, last, source}=window.LearningPath;
-    const resume=last();
+  const url=id=>'/static/studio.html#'+id;
+  function lessonLead(resume){
+    const {routes, source}=window.LearningPath;
     const lesson=resume || routes[0];
-    const url=id=>'/static/studio.html#'+id;
-    const number=id=>String(routes.findIndex(item=>item.id===id)+1).padStart(2,'0');
-    return `<section class="pathway" aria-label="动手学 AI">
-      <div class="pathway-lead">
-        <div><p>${resume?'上次打开':'从这里开始'}　/　第 ${number(lesson.id)} 课　·　${source(lesson.id)}</p>
+    return `<div><p>${resume?'上次打开':'从这里开始'}　/　第 ${lesson.number} 课　·　${source(lesson.id)}</p>
           <h1>${esc(lesson.title)}</h1>
           <p>${esc(lesson.guide[0])}</p>
           <a class="pathway-go" href="${url(lesson.id)}">${resume?'再进这节课':'开始第一课'} <span aria-hidden="true">→</span></a>
           ${resume && lesson.id!==routes[0].id?`<a class="pathway-reset" href="${url(routes[0].id)}">从第一课开始</a>`:''}
         </div>
-        <div class="pathway-first"><strong>进课后先做这件事</strong><p>${esc(lesson.guide[1])}</p></div>
-      </div>
+        <div class="pathway-first"><strong>进课后先做这件事</strong><p>${esc(lesson.guide[1])}</p></div>`;
+  }
+  // The catalog opens in a new tab. Keep the existing unit expansions and scroll position.
+  window.addEventListener('storage', event=>{
+    if(!active || state.view!=='overview')return;
+    const {lastKey, last}=window.LearningPath;
+    if(event.key!==lastKey && event.key!==null)return;
+    const lead=$('coursesPage').querySelector('.pathway-lead');
+    if(lead)lead.innerHTML=lessonLead(last());
+  });
+  function learningPath(){
+    const {routes, lessons, last, source}=window.LearningPath;
+    const resume=last();
+    const lesson=resume || routes[0];
+    return `<section class="pathway" aria-label="动手学 AI">
+      <div class="pathway-lead">${lessonLead(resume)}</div>
       <header><h2>课程路线 <small>${routes.length} 课</small></h2>
         <a class="studio-gate" href="/static/studio.html" target="_blank" rel="noopener">查找课程 ↗</a></header>
       <div class="pathway-units">${lessons.map(([topic,items],i)=>`
         <details ${items.some(([id])=>id===lesson.id)?'open':''}>
           <summary><span>单元 ${i+1}</span>${esc(topic)}<small>${items.length} 课</small></summary>
-          ${items.map(([id,title])=>`<a href="${url(id)}"><span>${number(id)}</span>${esc(title)}<small>${source(id)}</small></a>`).join('')}
+          ${routes.filter(row=>row.topic===topic).map(({id,number,title})=>`<a href="${url(id)}"><span>${number}</span>${esc(title)}<small>${source(id)}</small></a>`).join('')}
         </details>`).join('')}</div>
     </section>`;
   }
@@ -81,8 +91,8 @@
     return learningPath()+`<header class="course-catalog-title"><h2>拓展讲义</h2><p>${series.length} 个系列 · ${total} 个单元</p></header>
       <div class="course-series-grid">${series.map(s=>`
         <article class="course-series" data-series="${s.view}">
-          <header><span data-icon="${s.symbol}"></span><h2>${s.name}</h2><span>${s.count} 节课</span></header>
-          <p class="course-pick">推荐 · 第 ${s.number} 课</p>
+          <header><span data-icon="${s.symbol}"></span><h2>${s.name}</h2><span>${s.count} ${s.unit?'个'+s.unit:'节课'}</span></header>
+          <p class="course-pick">推荐 · 第 ${s.number} ${s.unit || '课'}</p>
           <h3>${esc(s.title)}</h3>
           <p>${s.task}</p>
           <div class="course-actions">

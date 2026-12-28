@@ -73,8 +73,18 @@
   tryVerb('阅读');
 
   let topicFilter = '';
+  const lessonLabel = lesson => '第 ' + lesson.number + ' 课';
+  const normalize = text => text.normalize('NFKC').trim().toLowerCase();
+  function lessonFilter(query) {
+    // Plain numbers follow the displayed course order. A hash denotes the permanent link.
+    const ordinal = query.match(/^(?:第\s*)?(\d+)\s*课?$/);
+    if (ordinal) return lesson => lesson === routes[Number(ordinal[1]) - 1];
+    if (/^#\d+$/.test(query)) return lesson => '#' + lesson.id === query;
+    return ({topic, title, objective, id}) =>
+      normalize([topic, title, objective, source(id)].join(' ')).includes(query);
+  }
   function filter() {
-    const query = $('search').value.trim().toLowerCase();
+    const matches = lessonFilter(normalize($('search').value));
     let count = 0;
     $('groups').replaceChildren();
     lessons.forEach(([topic], topicIndex) => {
@@ -85,11 +95,12 @@
       const heading = element('h2', '');
       heading.append(element('span', number(topicIndex)), topic);
       group.append(heading, list);
-      routes.forEach(({id, topic:groupName, title, objective}) => {
-        if (groupName !== topic || ![topic, title, objective, source(id)].join(' ').toLowerCase().includes(query)) return;
+      routes.forEach(lesson => {
+        const {id, title, objective} = lesson;
+        if (lesson.topic !== topic || !matches(lesson)) return;
         count++;
         const tile = link(id, '');
-        const meta = element('div', '第 '+number(routes.findIndex(item=>item.id===id))+' 课　·　'+source(id), 'tile-meta');
+        const meta = element('div', lessonLabel(lesson) + '　·　' + source(id), 'tile-meta');
         tile.append(meta, element('h3', title), element('p', objective), element('b', '进入课程 →'));
         list.append(tile);
       });
@@ -104,6 +115,9 @@
     btn.onclick = () => { topicFilter = name; filter(); };
     $('topics').append(btn);
   }
+  const firstLesson = routes[0];
+  $('beginRoute').href = '#' + firstLesson.id;
+  $('beginRoute').textContent = '第一次来？从' + lessonLabel(firstLesson) + '「' + firstLesson.title + '」开始 →';
   $('summary').textContent = lessons.length + ' 个主题 · ' + routes.length + ' 个动手实验';
   $('search').oninput = filter;
   filter();
@@ -160,7 +174,7 @@
     $('lesson').hidden = !current;
     document.body.classList.toggle('in-lesson', !!current);
     $('activity').replaceChildren();
-    document.title = (current?.title || '动手学 AI') + ' · 省实 AI';
+    document.title = (current ? lessonLabel(current) + ' ' + current.title : '动手学 AI') + ' · 省实 AI';
     focusLab(false);
     $('lesson').dataset.lab = current?.id || '';
     window.scrollTo(0, 0);
@@ -170,7 +184,7 @@
       return;
     }
     const {id, title, topic, question} = current;
-    $('theme').textContent = '第 ' + number(index) + ' 课　·　' + topic;
+    $('theme').replaceChildren(lessonLabel(current), element('span', '　·　' + topic));
     $('title').textContent = title;
     $('title').focus({preventScroll:true});
     showGuide(current);
@@ -206,10 +220,11 @@
     $('export').disabled = !$('notes').value.trim();
   };
   $('export').onclick = () => {
-    const text = [current.title, current.objective, current.question, $('notes').value].join('\n\n');
+    const heading = lessonLabel(current) + ' ' + current.title;
+    const text = [heading, current.objective, current.question, $('notes').value].join('\n\n');
     const href = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'}));
     const a = element('a', '');
-    a.download = current.title.replace(/[\\/:*?"<>|]/g, '') + '.txt';
+    a.download = heading.replace(/[\\/:*?"<>|]/g, '') + '.txt';
     a.href = href;
     a.click();
     setTimeout(() => URL.revokeObjectURL(href), 30000);
