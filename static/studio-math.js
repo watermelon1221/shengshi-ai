@@ -82,7 +82,7 @@
     const path = rows.slice(0,index+1);
     return diagram('损失曲线与参数更新轨迹',
       text(260, 22, '第 ' + index + ' 步 · b = ' + fmt(current.b) + ' · 损失 ' + fmt(current.loss)) +
-      segment(26,158,494,158,grid) + text(492,181,'起点 b') +
+      segment(26,158,494,158,grid) + text(474,181,'起点 b') +
       segment(260,40,260,158,grid,true) + text(260,181,'最低点 3') +
       `<polyline points="${curve.join(' ')}" stroke="${violet}" stroke-width="3" fill="none"/>` +
       path.map((r,i) => (i ? segment(x(path[i-1].b),y(path[i-1].loss),x(r.b),y(r.loss),teal,true) : '') +
@@ -124,7 +124,7 @@
         dot(endX,endY,5,active?teal:violet);
     };
     const place = (key,x,y) => dot(x,y,9,state===key?orange:violet) +
-      text(x,y+27,window.RLQLearningCore.labels[key]+(state===key?' · 在这里':''));
+      text(x,y+27,(state===key?'你在':'')+window.RLQLearningCore.labels[key]);
     return diagram('路口与前厅的送书路线及各行动估计',
       road('corner','near',66,92,148,26) + road('corner','hall',66,92,264,92) +
       road('hall','counter',264,92,378,26) + road('hall','locker',264,92,378,158) +
