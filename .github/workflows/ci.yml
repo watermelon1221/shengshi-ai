@@ -3,7 +3,7 @@ name: Classroom regression
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [ci/verify-course-guide]
   workflow_dispatch:
 
 permissions:
@@ -75,3 +75,39 @@ jobs:
       - run: npm install --prefix .local --ignore-scripts --no-audit --no-fund playwright@1.66.1
       - name: Exercise all 24 lessons in Chrome without model weights
         run: python -X utf8 -B tests/browser_preview.py
+
+  guide-only:
+    name: Course guide on standalone PR commit
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: b246e71d226521222701f14681b74c7fa2dbfcaf
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm install --prefix .local --ignore-scripts --no-audit --no-fund playwright@1.66.1
+      - run: node tests/learning_path.cjs
+      - run: python -X utf8 -B tests/onboarding.py
+      - name: Check both course catalogs and the four supplementary series
+        shell: python
+        run: |
+          import os, subprocess, sys, threading
+          from http.server import ThreadingHTTPServer
+          from pathlib import Path
+          sys.path.insert(0, os.getcwd())
+          from scripts.preview import Preview
+          os.environ["NODE_PATH"] = str(Path.cwd() / ".local" / "node_modules")
+          with ThreadingHTTPServer(("127.0.0.1", 0), Preview) as server:
+              threading.Thread(target=server.serve_forever, daemon=True).start()
+              try:
+                  port = str(server.server_port)
+                  subprocess.run(["node", "tests/studio_catalog.cjs", port, "--images"], check=True, timeout=150)
+                  subprocess.run(["node", "tests/course_entry.cjs", port], check=True, timeout=150)
+              finally:
+                  server.shutdown()

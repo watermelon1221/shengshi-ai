@@ -8,7 +8,7 @@ if exist "runtime\python.exe" (
 ) else if exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" launch.py %*
 ) else (
-  echo 未找到独立运行环境。请运行“安装开发环境.cmd”，或使用完整便携版。
+  echo 未找到运行环境。请按 README.md 运行 setup.cmd 导入无模型包或完整包，再运行 dev.cmd。
   pause
   exit /b 1
 )

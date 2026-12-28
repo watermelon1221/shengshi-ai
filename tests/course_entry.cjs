@@ -17,7 +17,8 @@ async function catalog(page) {
   await page.click('[data-page="courses"]');
   const cards = page.locator('.course-series');
   const counts = [12, 20, 20, 20];
-  assert.deepEqual(await cards.locator('header>span:last-child').allTextContents(), counts.map(n => n + ' 节课'));
+  assert.deepEqual(await cards.locator('header>span:last-child').allTextContents(), ['12 节课','20 个单元','20 节课','20 节课']);
+  assert.equal(await cards.nth(1).locator('.course-pick').innerText(), '推荐 · 第 01 单元');
   const expected = ['AI入门与应用', '机器学习入门', '神经网络与生成', '强化学习与智能决策'];
   assert.deepEqual(await cards.locator('h2').allTextContents(), expected);
   const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
