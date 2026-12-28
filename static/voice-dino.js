@@ -46,7 +46,7 @@
       try{this.best=Number(root.localStorage.getItem('zj-voice-dino-best'))||0;}catch{}
       this.$('voiceDinoMic').addEventListener('click',()=>this.listening||this.starting?this.stopMic('麦克风已关闭，游戏已暂停。'):this.startMic());
       this.$('voiceDinoStart').addEventListener('click',()=>this.start());
-      this.$('voiceDinoPause').addEventListener('click',()=>{if(this.world.phase==='running'){this.world.pause();this.stopMic('游戏已暂停，继续前请重新开启麦克风。');}else this.start();this.update();});
+      this.$('voiceDinoPause').addEventListener('click',()=>{if(this.world.phase==='running'){this.stopMic(this.mode==='voice'?'游戏已暂停，继续前请重新开启麦克风。':'游戏已暂停，点击继续游戏即可恢复。');}else this.start();this.update();});
       this.$('voiceDinoReset').addEventListener('click',()=>{this.stopMic();this.world.reset();this.$('voiceDinoHeard').textContent='等待口令';this.update();this.draw();});
       this.$('voiceDinoVoiceMode').addEventListener('click',()=>this.setMode('voice'));this.$('voiceDinoKeyMode').addEventListener('click',()=>this.setMode('keyboard'));
       this.$('voiceDinoJump').addEventListener('click',()=>this.command('jump'));this.$('voiceDinoDuck').addEventListener('click',()=>this.command('duck'));
@@ -54,7 +54,7 @@
         if(!this.active||root.document.hidden||/INPUT|TEXTAREA|SELECT|BUTTON/.test(event.target?.tagName)||event.isComposing||event.repeat)return;
         if(['ArrowUp',' ','w','W','ArrowDown','s','S'].includes(event.key)){event.preventDefault();this.command(['ArrowDown','s','S'].includes(event.key)?'duck':'jump');}
       });
-      root.document.addEventListener('visibilitychange',()=>{if(root.document.hidden){this.world.pause();this.stopMic('页面已隐藏，麦克风已关闭，游戏已暂停。');root.cancelAnimationFrame(this.raf);this.raf=null;this.update();}else if(this.active)this.animate();});
+      root.document.addEventListener('visibilitychange',()=>{if(root.document.hidden){this.stopMic(this.mode==='voice'?'页面已隐藏，麦克风已关闭，游戏已暂停。':'页面已隐藏，游戏已暂停。');root.cancelAnimationFrame(this.raf);this.raf=null;this.update();}else if(this.active)this.animate();});
       root.addEventListener('pagehide',()=>this.deactivate());
     }
     status(text,kind=''){this.$('voiceDinoStatus').textContent=text;this.$('voiceDinoStatus').dataset.kind=kind;}
@@ -64,9 +64,11 @@
     command(action){if(!this.active||root.document.hidden)return;const worked=action==='jump'?this.world.jump():this.world.duck();if(worked){this.$('voiceDinoFeedback').textContent=action==='jump'?'跳！ ↑':'蹲！ ↓';this.feedbackUntil=performance.now()+700;}}
     start(){
       if(!this.active||root.document.hidden||this.mode==='voice'&&!this.listening)return;
-      if(['over','won'].includes(this.world.phase))this.world.reset();this.world.start();this.canvas.focus?.();this.update();
+      if(['over','won'].includes(this.world.phase))this.world.reset();this.world.start();
+      this.status(this.mode==='voice'?'正在聆听：说“跳”跳跃，说“蹲”下蹲。':'键盘控制：↑ 或空格跳跃，↓ 下蹲。');
+      this.canvas.focus?.();this.update();
     }
-    stopMic(message='开启麦克风后，说“跳”或“蹲”。'){
+    stopMic(message=this.mode==='voice'?'开启麦克风后，说“跳”或“蹲”。':'键盘已就绪：↑ 或空格跳跃，↓ 下蹲。'){
       this.epoch++;clearTimeout(this.connectTimer);this.connectTimer=null;this.starting=false;this.listening=false;this.world.pause();
       if(this.socket){this.socket.onopen=this.socket.onmessage=this.socket.onerror=this.socket.onclose=null;try{this.socket.close();}catch{}this.socket=null;}
       if(this.processor){this.processor.port.onmessage=null;this.processor.disconnect();this.processor=null;}
@@ -125,11 +127,11 @@
       this.$('voiceDinoVoiceMode').setAttribute('aria-pressed',String(this.mode==='voice'));this.$('voiceDinoKeyMode').setAttribute('aria-pressed',String(this.mode==='keyboard'));
       this.$('voiceDinoMic').hidden=this.mode!=='voice';this.$('voiceDinoMicLabel').textContent=this.starting?'取消开启':this.listening?'关闭麦克风':'开启麦克风';
       this.$('voiceDinoOverlay').hidden=w.phase==='running';this.$('voiceDinoStart').disabled=!ready;
-      this.$('voiceDinoPause').disabled=['ready','over','won'].includes(w.phase);this.$('voiceDinoPause').textContent=w.phase==='running'?'暂停游戏':'继续游戏';
+      this.$('voiceDinoPause').disabled=!ready||['ready','over','won'].includes(w.phase);this.$('voiceDinoPause').textContent=w.phase==='running'?'暂停游戏':'继续游戏';
       this.$('voiceDinoJump').disabled=this.$('voiceDinoDuck').disabled=w.phase!=='running';
-      const titles={ready:'用声音，开启冒险。',paused:'歇一会，再出发。',over:'碰到了，再试一次！',won:'三关通过，你做到了！'};
+      const titles={ready:this.mode==='voice'?'用声音，开启冒险。':'用键盘，开启冒险。',paused:'歇一会，再出发。',over:'碰到了，再试一次！',won:'三关通过，你做到了！'};
       this.$('voiceDinoOverlayTitle').textContent=titles[w.phase]||'';
-      this.$('voiceDinoOverlayText').textContent=w.phase==='over'?'留意前方的障碍提示，提前说出口令。':w.phase==='won'?'你已经避开15个障碍，再来挑战一次吧。':this.mode==='voice'?'说“跳”越过仙人掌，说“蹲”躲过飞鸟。':'↑ / 空格跳跃，↓ 下蹲，也可点击下方按钮。';
+      this.$('voiceDinoOverlayText').textContent=w.phase==='over'&&this.mode==='voice'?'留意前方的障碍提示，提前说出口令。':w.phase==='won'?'你已经避开15个障碍，再来挑战一次吧。':this.mode==='voice'?'说“跳”越过仙人掌，说“蹲”躲过飞鸟。':'↑ / 空格跳跃，↓ 下蹲，也可点击下方按钮。';
       this.$('voiceDinoStart').textContent=!ready?'先开启麦克风':w.phase==='paused'?'继续闯关':['over','won'].includes(w.phase)?'再闯一次':'开始闯关';
     }
     animate(){
@@ -141,7 +143,9 @@
         if(events.includes('hit')||events.includes('won')){
           const score=Math.floor(this.world.distance+this.world.cleared*25);this.best=Math.max(this.best,score);
           try{root.localStorage.setItem('zj-voice-dino-best',String(this.best));}catch{}
-          this.stopMic(events.includes('won')?'闯关成功！麦克风已关闭。':'游戏结束，麦克风已关闭。重新开启后再试一次。');
+          const won=events.includes('won');
+          if(this.mode==='voice')this.stopMic(won?'闯关成功！麦克风已关闭。':'游戏结束，麦克风已关闭。重新开启后再试一次。');
+          else this.status(won?'闯关成功！':'游戏结束。点击“再闯一次”重新开始。');
         }
         if(events.includes('level')&&!events.includes('won')){this.$('voiceDinoFeedback').textContent=`第 ${this.world.level} 关！`;this.feedbackUntil=time+1400;}
         this.$('voiceDinoFeedback').parentElement.hidden=time>this.feedbackUntil;this.update();this.draw();this.raf=root.requestAnimationFrame(frame);

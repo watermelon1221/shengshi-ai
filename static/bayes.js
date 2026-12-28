@@ -169,5 +169,8 @@
     $('nbDuplicateFeedback').textContent='同一证据算一次：广告得分0.5×0.8；算两次：0.5×0.8×0.8。通知同理用0.2。模型从80.0%变成94.1%，却没有得到任何新信息。这里故意复制“免费”特征，明确展示独立性假设失效；这不是模型更准确的证明。';controls();
   });
   window.BayesExperience={activate(){active=true;if(!initialized)init();render();},deactivate(){active=false;stop();if(training)$('nbTrainStatus').textContent=`统计已暂停，保留${training.at}/${training.rows.length}条进度。返回后点击“继续本次统计”。`;controls();}};
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)window.BayesExperience.deactivate();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)window.BayesExperience.deactivate();
+    else if(!root.hidden&&!$('experiencePage').hidden&&!$('helpDialog').open)window.BayesExperience.activate();
+  });
 })();

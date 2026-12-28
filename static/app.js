@@ -238,6 +238,8 @@ function selectTask(id) {
   selectedTask = id;
   const task = taskInfo();
   const lab = LAB_TASKS.find(item => item.id === id);
+  // Shared canvas: clear the sketch even when switching via a different workspace.
+  if (previousTask !== id && (id === 'doodle' || previousTask === 'doodle')) clearDrawing();
   $('neuralPlaygroundWorkspace').hidden = id !== 'neural_playground';
   $('neuralConnectionsWorkspace').hidden = id !== 'neural_connections';
   $('ledDigitsWorkspace').hidden = id !== 'mnist_playground';
@@ -432,6 +434,8 @@ function selectTask(id) {
     return;
   }
   if (lab) {
+    stopCamera();
+    document.querySelector('.hero-action').href = '#labWorkspace';
     $('surfWorkspace').hidden = true; $('workspace').hidden = true; $('labWorkspace').hidden = false;
     renderLab(lab); drawTaskCards(); resetResult(); updateInferButton();
     return;
@@ -460,7 +464,6 @@ function selectTask(id) {
   $('doodleGuide').hidden = id !== 'doodle';
   $('workspace').classList.toggle('doodle-workspace', id === 'doodle');
   $('thresholdSetting').hidden = !['detect', 'pose'].includes(id);
-  if (previousTask !== id && (id === 'doodle' || previousTask === 'doodle')) clearDrawing();
   if (id === 'doodle') switchSource('draw');
   else if (source === 'draw' && id !== 'digits') switchSource('upload');
   drawTaskCards();
@@ -574,6 +577,18 @@ function renderChat() {
   });
   root.scrollTop = root.scrollHeight;
 }
+async function postLab(form) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 180000);
+  try {
+    const response = await fetch('/api/lab', {method:'POST', body:form, signal:controller.signal});
+    return {response, result:await window.readExperienceJSON(response)};
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('等待回复超时，请稍后重试。');
+    if (error instanceof TypeError) throw new Error('无法连接本机服务，请确认网站启动窗口仍在运行。');
+    throw error;
+  } finally { clearTimeout(timer); }
+}
 async function sendChat(retryIndex = null) {
   if (busy || selectedTask !== 'chat') return;
   const text = retryIndex === null ? $('chatInput').value.trim() : chatTurns[retryIndex]?.user;
@@ -585,17 +600,16 @@ async function sendChat(retryIndex = null) {
   if (retryIndex === null) { chatTurns.push(turn); $('chatInput').value = ''; chatDraft = ''; }
   turn.error = null; turn.notice = '';
   busy = true; $('chatStatus').textContent = '机器人正在思考，首次回复可能需要稍等…'; renderChat(); updateChatControls();
-  const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 180000);
   try {
     const form = new FormData(); form.append('lab_id', 'chat'); form.append('text', text); form.append('history', JSON.stringify(history));
-    const response = await fetch('/api/lab', {method:'POST', body:form, signal:controller.signal}); const result = await response.json();
+    const {response, result} = await postLab(form);
     if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '回复没有完成，请重新发送。');
     if (!result.answer?.trim()) throw new Error('暂时没有收到回复，请重新发送。');
     turn.answer = result.answer; turn.notice = result.notice || ''; $('chatStatus').textContent = '回复完成，可以继续聊';
   } catch (error) {
-    turn.error = error.name === 'AbortError' ? '等待回复超时，请稍后重新发送。' : error.message === 'Failed to fetch' ? '无法连接本机服务，请确认网站启动窗口仍在运行。' : error.message;
+    turn.error = error.message;
     $('chatStatus').textContent = '这条消息未完成，可以重新发送';
-  } finally { clearTimeout(timer); busy = false; renderChat(); updateChatControls(); }
+  } finally { busy = false; renderChat(); updateChatControls(); }
 }
 function renderLabResult(result, labId) {
   const root = $('labResultContent'); root.replaceChildren(); $('labResultEmpty').hidden = true; root.hidden = false; $('labError').hidden = true; $('labStatus').textContent = '完成';
@@ -629,16 +643,15 @@ async function submitLab(action = '') {
   if (['ocr','qr','palette'].includes(labId) && !labFile) { toast('请先选择一张图片。'); return; }
   busy = true; $('labStatus').textContent = labId === 'translation' ? '本机 Qwen 正在翻译…' : ['poetry','chat','summary'].includes(labId) ? '加载 Qwen 模型并生成中…' : '处理中'; $('labError').hidden = true;
   $('labError').replaceChildren();
-  const pendingControls = (labFile || ['poetry','translation'].includes(labId))
-    ? $('labForm').querySelectorAll('button,select,textarea,input') : [];
+  $('labResultContent').hidden = true;
+  $('labResultEmpty').hidden = true;
+  const pendingControls = $('labForm').querySelectorAll('button,select,textarea,input');
   pendingControls.forEach(control => { control.disabled = true; });
   $('labResultContent').setAttribute('aria-busy', 'true');
   const form = new FormData(); form.append('lab_id', labId); form.append('action', labId === 'translation' ? $('translationDirection').value : action || 'generate'); form.append('text', text); if (labFile) form.append('image', labFile);
   try {
-    const response = await fetch('/api/lab', {method:'POST', body:form});
-    const result = await response.json();
+    const {response, result} = await postLab(form);
     if (labFile && response.status === 429) {
-      $('labResultContent').hidden = true; $('labResultEmpty').hidden = true;
       showImageRetry($('labError'), $('labStatus'), result.detail, () => submitLab(action));
       return;
     }
@@ -823,8 +836,7 @@ async function infer() {
     }
     const form = new FormData(); form.append('image',file);form.append('task',selectedTask);form.append('threshold',Number($('threshold').value)/100);
     const response = await fetch('/api/infer', {method:'POST',body:form,signal:controller.signal});
-    let result;
-    try { result = await response.json(); } catch { throw new Error('服务返回异常，请查看启动窗口是否仍在运行。'); }
+    const result = await window.readExperienceJSON(response);
     if (response.status === 429) {
       $('resultLoading').hidden = true;
       showImageRetry($('errorMessage'), $('resultStatus'), result.detail, infer);

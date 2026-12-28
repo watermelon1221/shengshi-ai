@@ -81,9 +81,22 @@
     const body=new Blob(parts,{type:'application/octet-stream'});
     if(body.size<16000){recognizing=false;controls();status('录音太短，请说完整的一句话后再识别。');return;}
     const requestController=new AbortController();controller=requestController;const timeout=setTimeout(()=>requestController.abort(),60000);status('正在本机识别…首次使用需要加载模型。');
-    try{const r=await fetch('/api/voice-assistant/transcribe',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body,signal:requestController.signal});const data=await r.json();if(token!==epoch||!active)return;if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'识别失败，请重试。');$('vaInput').value=data.text;status('识别完成：请检查下面的文字，可修改后点击“执行指令”。');$('vaInput').focus();}
-    catch(error){if(token===epoch&&active)status(error.name==='AbortError'?'识别已取消或超时，可以重试或直接打字。':error.message);}
-    finally{clearTimeout(timeout);if(token===epoch){recognizing=false;controller=null;controls();}}
+    let recognized=false;
+    try{
+      const response=await fetch('/api/voice-assistant/transcribe',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body,signal:requestController.signal});
+      const data=await window.readExperienceJSON(response);
+      if(token!==epoch||!active)return;
+      if(!response.ok)throw Error(typeof data?.detail==='string'?data.detail:'识别失败，请重试。');
+      if(typeof data?.text!=='string'||!data.text.trim())throw Error('未识别到文字，请重新录音或直接打字。');
+      $('vaInput').value=data.text;status('识别完成：请检查下面的文字，可修改后点击“执行指令”。');
+      recognized=true;
+    }
+    catch(error){
+      if(token!==epoch||!active)return;
+      if(error.name==='AbortError')status('识别已取消或超时，可以重试或直接打字。');
+      else status(error instanceof TypeError?'无法连接语音服务，请重试或直接打字。':error.message);
+    }
+    finally{clearTimeout(timeout);if(token===epoch){recognizing=false;controller=null;controls();if(recognized)$('vaInput').focus();}}
   }
   $('vaMic').addEventListener('click',()=>recording?finish():start());
   $('vaCancel').addEventListener('click',()=>{cancel();status('录音或识别已取消。');});

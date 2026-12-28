@@ -29,13 +29,20 @@
   }
   async function request(path,options={},token=epoch){
     const response=await fetch('/api/image-search'+path,{...options,signal:controller?.signal});
-    const value=await response.json();if(token!==epoch||!active)throw new DOMException('已取消','AbortError');
+    const value=await window.readExperienceJSON(response);if(token!==epoch||!active)throw new DOMException('已取消','AbortError');
     if(!response.ok)throw Error(typeof value.detail==='string'?value.detail:'操作未完成，请重试。');return value;
   }
   function begin(){busy=true;controller=new AbortController();controls();return ++epoch;}
   function end(token){if(token===epoch){busy=false;controller=null;controls();}}
   function cancel(){epoch++;controller?.abort();controller=null;busy=false;controls();}
-  function error(e){if(e.name!=='AbortError')status(e.message||'操作未完成，请重试。',true);}
+  function error(e){
+    if(e.name==='AbortError')return;
+    if(e instanceof SyntaxError || e instanceof TypeError){
+      status('无法读取图库服务，请检查本机服务后重试。',true);
+      return;
+    }
+    status(e.message||'操作未完成，请重试。',true);
+  }
   function selectOptions(){
     const list=$('isSourceSelect');list.replaceChildren();const empty=el('option','选择搜索图库 / 已有图片数据集');empty.value='';list.append(empty);
     for(const [kind,label] of [['gallery','我的搜索图库'],['dataset','已有图片数据集（只读引用）']]){
@@ -99,7 +106,7 @@
     try{
       const body=new FormData();body.append('source',selected);
       const response=await fetch('/api/image-search/index',{method:'POST',body,signal:controller.signal});
-      if(!response.ok){const v=await response.json();throw Error(v.detail||'整理未完成，请重试。');}
+      if(!response.ok){const v=await window.readExperienceJSON(response);throw Error(v.detail||'整理未完成，请重试。');}
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',complete=false;
       function line(s){if(!s.trim())return;const value=JSON.parse(s);if(value.error)throw Error(value.error);$('isProgress').max=value.total;$('isProgress').value=value.done;status(`正在整理图库特征 ${value.done} / ${value.total}`);if(value.complete)complete=true;}
       try{while(true){const {done,value}=await reader.read();if(token!==epoch||!active){await reader.cancel();return;}buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});let idx;while((idx=buffer.indexOf('\n'))>=0){line(buffer.slice(0,idx));buffer=buffer.slice(idx+1);}if(done)break;}line(buffer);}
