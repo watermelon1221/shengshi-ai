@@ -31,10 +31,15 @@ async function exercise(browser) {
   assert.match(await text(), /4.4 → 0.4 m²/);
   await control('w').fill('3');
   assert.match(await text(), /21 米/);
+  await control('w').fill('4');
+  await control('b').fill('6');
+  assert.match(await text(), /30 米/);
 
   await open(18);
   assert.deepEqual((await rows()).map(row => row[0]), ['T01', 'T02', 'T03']);
   assert.match(await text(), /甲 1 票，乙 2 票 → 乙/);
+  await control('k').selectOption('7');
+  assert.match(await text(), /甲 3 票，乙 4 票 → 乙/);
   await control('k').selectOption('1');
   assert.match(await text(), /甲 1 票，乙 0 票 → 甲/);
   await control('x').fill('8');
@@ -45,6 +50,8 @@ async function exercise(browser) {
   await control('rate').selectOption('0.5');
   await control('iteration').fill('6');
   assert.match(await text(), /已经到达最低点/);
+  await control('rate').selectOption('1');
+  assert.deepEqual((await rows()).map(row => row[1]), ['1', '5', '1', '5', '1', '5', '1']);
   await control('rate').selectOption('0.05');
   await page.click('.sm-guess summary');
   await action('check').click();
@@ -64,6 +71,17 @@ async function exercise(browser) {
   assert.match(await text(), /→ 43.78% · 暂不浇水/);
   await control('x1').fill('8');
   assert.equal((await rows())[0][3], '4');
+  for (const field of ['x1', 'x2']) await control(field).fill('10');
+  for (const field of ['w1', 'w2']) await control(field).fill('1');
+  await control('b').fill('2');
+  assert.match(await text(), /相加 22＞99\.99%浇水/);
+  assert.match(await text(), /≈ 0\.999999999721/);
+  for (const field of ['w1', 'w2']) await control(field).fill('-1');
+  await control('b').fill('-6');
+  assert.match(await text(), /相加 -26＜0\.01%暂不浇水/);
+  assert.match(await text(), /≈ 0\.000000000005/);
+  await action('reset').click();
+  assert.match(await text(), /→ 50% · 浇水/);
 
   await open(21);
   assert.match(await text(), /九项相加得 6/);
@@ -80,6 +98,10 @@ async function exercise(browser) {
   await action('1,1').click();
   assert.match(await text(), /第 2 行，第 2 列/);
   assert.equal(await activity.locator('.sm-focus').count(), 9);
+  const responses = live.locator('.sm-matrix button[aria-pressed]');
+  const before = await responses.allTextContents();
+  await action('pixel-7,7').click(); // A stride of 2 leaves the last row and column unused.
+  assert.deepEqual(await responses.allTextContents(), before);
 
   await open(22);
   assert.match(await text(), /0.9354/);
@@ -87,6 +109,8 @@ async function exercise(browser) {
   assert.equal(await live.locator('b').first().textContent(), '1');
   await control('b').fill('！');
   assert.match(await text(), /零向量/);
+  await control('b').fill('ABC');
+  assert.match(await text(), /相似度 0.*90°/);
   await action('same').click();
   assert.ok(Number(await live.locator('b').first().textContent()) < 0.9);
 
@@ -95,13 +119,17 @@ async function exercise(browser) {
   assert.match(await text(), /「图书」的输出 \(1.218, 0.716\)/);
   const diagram = () => live.locator('.model svg').textContent();
   assert.match(await diagram(), /57.6%/);
+  await live.locator('.sm-proof > summary').click();
+  await live.locator('.sm-projections > summary').click();
   await control('verb').selectOption('整理');
+  assert.ok(await live.locator('.sm-projections[open] p').first().isVisible());
   assert.match(await diagram(), /7.4%/);
   assert.match(await text(), /「图书」的输出 \(0.736, 0.38\)/);
   assert.match(await text(), /查表向量 \(0, 1\) → \(0, 1\)/);
   assert.match(await text(), /点积 3 → -1，权重 57.6% → 7.4%/);
   await control('query').selectOption('1');
   assert.match(await text(), /查表向量 \(1, 1\) → \(-1, 1\)/);
+  assert.match(await text(), /中间词分给自己的权重：阅读 62% → 整理 19.8%/);
 
   await open(24);
   assert.match(await diagram(), /被遮住/);
@@ -114,6 +142,8 @@ async function exercise(browser) {
   await control('mask').selectOption('0');
   assert.ok((await rows()).every(row => row[1] === row[2]));
   await control('mask').selectOption('1');
+  await control('position').selectOption('0');
+  assert.equal((await rows())[1][2], '(1, 0, 0)');
   await control('position').selectOption('2');
   assert.doesNotMatch(await diagram(), /被遮住/);
   assert.ok((await rows()).every(row => row[1] === row[2]));
@@ -128,6 +158,28 @@ async function exercise(browser) {
   await control('temperature').selectOption('2');
   await control('seed').fill('17');
   assert.match(await text(), /本次抽到 运动会/);
+  // Enumerate the slider's actual range. The first PRNG draw advances only a
+  // little per seed, so a short range can leave whole word intervals unreachable.
+  const distributions = await control('seed').evaluate(slider => {
+    const {generateStep, words} = window.NNLanguageCore;
+    const prefix = ['今天', '学校', '举行'];
+    return [0.5, 1, 2].map(t => {
+      const counts = words.map(() => 0);
+      for (let s = +slider.min; s <= +slider.max; s += +slider.step || 1) {
+        counts[generateStep(prefix, 'sample', t, s).index]++;
+      }
+      return {p: generateStep(prefix, 'sample', t).p, counts};
+    });
+  });
+  for (const {p, counts} of distributions) {
+    const total = counts.reduce((a, b) => a + b);
+    assert.ok(counts.every((n, i) => n > 0 && Math.abs(n - p[i] * total) < 2), counts.join(','));
+  }
+  await control('seed').fill('2170');
+  assert.match(await text(), /本次抽到 举行/);
+  await control('temperature').selectOption('0.5');
+  await control('seed').fill('4552');
+  assert.match(await text(), /本次抽到 学校/);
 
   await open(29);
   assert.match(await text(), /≈ -0.85/);
@@ -158,10 +210,34 @@ async function exercise(browser) {
   assert.equal((await rows())[1][3], '1.25');
   await action('counter').click();
   assert.equal((await rows())[2][3], '4');
+  const guide = page.locator('#guideText');
+  await action('hall').click();
+  await action('counter').click();
+  assert.match(await guide.textContent(), /调到 6/);
+  await action('hall').click();
+  await action('counter').click();
+  await control('reward').fill('6');
+  assert.match(await text(), /改奖励 → 走到前厅/);
+  assert.match(await guide.textContent(), /再点一次「就近转交」/);
+  await action('near').click();
+  assert.match(await text(), /改奖励 → 就近转交/);
+  await action('reset').click();
+  assert.match(await text(), /已行动 0 次/);
+  assert.equal((await rows())[2][3], '3');
 
-  await page.setViewportSize({width: 375, height: 812});
   for (const id of [17, 18, 19, 20, 21, 22, 23, 24, 25, 29, 32]) {
+    await page.setViewportSize({width: id === 18 ? 320 : 375, height: 812});
     await open(id);
+    if (id === 18) {
+      await control('y').fill('9');
+      assert.match(await text(), /T16/);
+    }
+    if (id === 22) await control('b').fill('ABC'); // B points straight up at 90°.
+    const clipped = await live.locator('svg text').evaluateAll(labels => labels.filter(label => {
+      const box = label.getBBox(), view = label.ownerSVGElement.viewBox.baseVal;
+      return box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > view.height;
+    }).map(label => label.textContent));
+    assert.deepEqual(clipped, [], 'Clipped diagram labels in lesson ' + id + ': ' + clipped);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       'Unexpected horizontal overflow in lesson ' + id);
     if (id === 29) await action('train').click(); // Leaving must abort further training frames.
