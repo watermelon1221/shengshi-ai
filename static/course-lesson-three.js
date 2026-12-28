@@ -15,8 +15,8 @@
   function status(message,error=false){s.status=message;s.error=error;const n=$('l3Status');if(n){n.textContent=message;n.classList.toggle('error',error);}}
   async function request(url,options={}){
     const own=options.signal?null:new AbortController(),timeout=own?setTimeout(()=>own.abort(),90000):null;
-    try{const r=await fetch(url,{...options,signal:options.signal||own.signal}),d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'操作未完成，请重试。');return d;}
-    catch(error){if(own&&error.name==='AbortError')throw Error('读取或保存超时，操作可能已完成。请先刷新项目核对，再决定是否重试。');throw error;}
+    try{const r=await fetch(url,{...options,signal:options.signal||own.signal}),d=await window.CourseAssets.readJSON(r);if(!r.ok)throw Error(typeof d?.detail==='string'?d.detail:'操作未完成，请重试。');return d;}
+    catch(error){if(own&&error.name==='AbortError')throw Error('读取或保存超时，操作可能已完成。请先刷新项目核对，再决定是否重试。');if(error.name==='TypeError')throw Error('无法连接本机服务，请检查服务后刷新核对。');throw error;}
     finally{if(timeout)clearTimeout(timeout);}
   }
   function clearFile(){if(previewURL)URL.revokeObjectURL(previewURL);previewURL='';file=null;pendingPhotos.forEach(p=>URL.revokeObjectURL(p.url));pendingPhotos=[];uploadStatus='';}
@@ -42,7 +42,9 @@
   async function load(){if(locked)return;controller?.abort();const token=++epoch;controller=new AbortController();const abort=controller;reading=true;render();const timeout=setTimeout(()=>abort.abort(),45000);
     try{
       const [items,projects]=await Promise.all([request('/api/datasets',{signal:abort.signal}),request('/api/workshop/datasets',{signal:abort.signal})]);if(token!==epoch||!active)return;
-      s.items=items.filter(d=>d.kind==='image');s.projects=projects.filter(d=>d.kind==='image');const id=s.projectId||recall();
+      if(!Array.isArray(items)||!Array.isArray(projects))throw Error('数据集或项目列表格式有误，请刷新核对。');
+      if(s.error)status('已刷新数据集和项目列表。');
+      s.items=items.filter(d=>d?.kind==='image');s.projects=projects.filter(d=>d?.kind==='image');const id=s.projectId||recall();
       if(id&&s.projects.some(p=>p.id===id)){const d=await request(`/api/workshop/datasets/${id}/lesson-three`,{signal:abort.signal});if(token!==epoch||!active)return;await sync(d,{adopt:!s.detail,signal:abort.signal});}
       else if(id){s.detail=null;s.projectId='';remember();status('上次项目已不存在。可以选择其他项目，或创建新的课堂项目。',true);}
       if(!s.detail&&s.source){const d=await request(`/api/datasets/${s.source}`,{signal:abort.signal});if(token!==epoch||!active)return;s.sourceDetail=d;}
@@ -76,13 +78,13 @@
     stopMedia();s.trainSlot=slot;s.curve=[];s.trainStatus='正在准备训练…';render();
     const trainingAbort=new AbortController();let stall;const arm=()=>{clearTimeout(stall);stall=setTimeout(()=>trainingAbort.abort(),60000);};arm();
     let model=null;try{const response=await fetch(`/api/workshop/datasets/${s.projectId}/train`,{method:'POST',signal:trainingAbort.signal,body:fields({epochs,learning_rate:rate,batch_size:batch,validation_split:0,continue_training:false,image_backbone:'dinov2',stream:true})});
-    if(!response.ok){const d=await response.json();throw Error(d.detail||'训练未完成。');}
+    if(!response.ok){const d=await window.CourseAssets.readJSON(response);throw Error(d?.detail||'训练未完成。');}
     if(response.body?.getReader&&response.headers?.get('content-type')?.includes('ndjson')){
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
       function handle(line){if(!line.trim())return;const event=JSON.parse(line);if(event.type==='error')throw Error(event.message);if(event.type==='features')s.trainStatus=`正在提取图像线索 ${event.done}/${event.total}，首次可能稍慢…`;if(event.type==='epoch'){s.curve.push(event.point);s.trainStatus=`已学习 ${event.point.epoch}/${event.epochs} 轮 · 损失 ${event.point.loss.toFixed(4)} · 训练准确率 ${pct(event.point.accuracy)}`;}if(event.type==='complete')model=event.model;if($('l3TrainStatus'))$('l3TrainStatus').textContent=s.trainStatus;if($('l3Curves'))$('l3Curves').innerHTML=curves(s.curve);}
       try{while(true){const part=await reader.read();arm();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});let n;while((n=buffer.indexOf('\n'))>=0){handle(buffer.slice(0,n));buffer=buffer.slice(n+1);}}buffer+=decoder.decode();if(buffer.trim())handle(buffer);}finally{reader.releaseLock();}
-    }else model=await response.json();
-    }catch(error){if(error.name==='AbortError')throw Error('训练连接已超过60秒没有响应，后台可能仍在训练。请稍后刷新项目，从训练记录恢复，避免重复启动。');throw error;}finally{clearTimeout(stall);trainingAbort.abort();}
+    }else model=await window.CourseAssets.readJSON(response);
+    }catch(error){s.trainStatus='未收到完整训练结果，请刷新核对。';if(error.name==='TypeError'||error.name==='SyntaxError')throw Error('训练连接中断或数据无法读取，请刷新项目后核对训练记录。');if(error.name==='AbortError')throw Error('训练连接已超过60秒没有响应，后台可能仍在训练。请稍后刷新项目，从训练记录恢复，避免重复启动。');throw error;}finally{clearTimeout(stall);trainingAbort.abort();}
     if(!model)throw Error('训练连接已中断，后台可能仍在运行。请稍后刷新项目，从训练记录恢复模型。');
     s.models[model.id]=model;s.curve=model.curve||s.curve;await refresh();
     s.detail.course=await request(`/api/workshop/datasets/${s.projectId}/lesson-three/models`,{method:'POST',body:fields({slot,model_id:model.id})});
@@ -102,7 +104,7 @@
     root.addEventListener('input',event=>{if(!active||locked||reading)return;const key=event.target.dataset.l3Field;if(!key||event.target.tagName==='SELECT'||event.target.type==='checkbox')return;if(key.startsWith('growth.')){s.growth[key.slice(7)]=event.target.value;s.dirty=true;if($('l3GrowthState'))$('l3GrowthState').textContent='成长卡有未保存修改。';}else s[key]=event.target.value;});
     root.addEventListener('change',event=>{if(!active||locked||reading)return;const n=event.target,key=n.dataset.l3Field;if(key){s[key]=n.type==='checkbox'?n.checked:n.value;if(key==='source')s.confirmed=false;if(key==='selectedTrial'||key==='supplementLabel')render();}if(n.id==='l3File'){if(cameraPurpose==='supplement')chooseSupplement(n.files);else chooseFile(n.files?.[0],cameraPurpose);n.value='';}});
     root.addEventListener('click',async event=>{const n=event.target.closest('button[data-l3-action]');if(!active||!n||n.disabled||locked||reading)return;const {l3Action:action,value,slot}=n.dataset;
-      if(action==='step'){next(Number(value));return;}if(action==='overview'){if(canLeave())window.Courses.openOverview();return;}
+      if(action==='step'){next(Number(value));return;}if(action==='overview'){if(canLeave())window.Courses.openIntroOutline();return;}
       if(action==='refresh'){stopMedia();await load();return;}if(action==='workshop'){stopMedia();window.Workshop?.go(s.projectId);return;}if(action==='library'){stopMedia();window.DatasetLibrary?.show(s.step===0?s.source:sourceId());return;}
       if(action==='preview-source')return operation(async()=>{if(!s.source)throw Error('先选择数据集。');s.sourceDetail=await request(`/api/datasets/${s.source}`);if(s.sourceDetail.dataset.kind!=='image')throw Error('请选择图片数据集。');status('已显示真实样本，请检查分类规则与标签。');});
       if(action==='create')return operation(async()=>{if(!s.name.trim())throw Error('先给训练项目起一个名称。');if(!s.confirmed||!s.source||s.sourceDetail?.dataset.id!==s.source)throw Error('先查看数据并勾选确认类别与规则。');const d=await request('/api/courses/lesson-three/projects',{method:'POST',body:fields({name:s.name,source_dataset_id:s.source})});await sync(d,{adopt:true});s.projects.unshift({...d.dataset});status('训练项目已创建，引用同一份数据。接下来开始训练。');});

@@ -4,3 +4,4 @@
 
 .ml-response-intro{font-size:14px;line-height:1.9;color:#786784}.ml-student-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.ml-student-fields .course-field{min-width:0}.ml-student-fields input{width:100%;box-sizing:border-box}.ml-note .ml-response-question{padding:20px;border:1px solid #e1d5ea;border-radius:12px;background:#fdfbff;line-height:1.9;font-size:14px}.ml-response-question textarea{width:100%;box-sizing:border-box;line-height:1.9;font-size:14px}.ml-response-question textarea[aria-invalid="true"]{border-color:#b75b4c}.ml-note #mlReflectionState{min-height:28px;font-size:14px;line-height:1.9;color:#78548e}.ml-note input:focus-visible,.ml-note textarea:focus-visible{outline:2px solid #a17bb9;outline-offset:2px}@media(max-width:600px){.ml-student-fields{grid-template-columns:1fr;gap:0}.ml-note .ml-response-question{padding:15px}.ml-note h3{font-size:19px}}
 
+.ml-code-label::after{content:" · Shift+Tab 返回上一项，按 Esc 再按 Tab 跳到下一项"}

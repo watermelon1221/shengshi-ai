@@ -28,8 +28,8 @@
   }
   async function request(url,options={}){
     const own=options.signal?null:new AbortController(),timer=own?setTimeout(()=>own.abort(),120000):null;
-    try{const r=await fetch(url,{...options,signal:options.signal||own.signal}),d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'操作未完成，请刷新核对。');return d;}
-    catch(error){if(error.name==='AbortError'&&own)throw Error('连接超时，后台可能已保存或仍在计算，请先刷新核对，避免重复操作。');throw error;}
+    try{const r=await fetch(url,{...options,signal:options.signal||own.signal}),d=await window.CourseAssets.readJSON(r);if(!r.ok)throw Error(typeof d?.detail==='string'?d.detail:'操作未完成，请刷新核对。');return d;}
+    catch(error){if(error.name==='AbortError'&&own)throw Error('连接超时，后台可能已保存或仍在计算，请先刷新核对，避免重复操作。');if(error.name==='TypeError')throw Error('无法连接本机服务，请检查服务后刷新核对。');throw error;}
     finally{clearTimeout(timer);}
   }
   async function operation(fn){if(locked||reading)return;locked=true;controls();try{await fn();}catch(error){status(error.message||'操作失败，请稍后重试。',true);}finally{locked=false;if(active)render();}}
@@ -51,7 +51,9 @@
   async function load(){if(locked)return;const token=++readEpoch;readAbort?.abort();const abort=new AbortController();readAbort=abort;reading=true;render();const timer=setTimeout(()=>abort.abort(),45000);
     try{
       const projects=await request('/api/workshop/datasets',{signal:abort.signal});if(token!==readEpoch||!active)return;
-      state.projects=projects.filter(p=>p.kind==='image');const saved=recall(),id=state.projectId||saved[0];
+      if(!Array.isArray(projects))throw Error('项目列表格式有误，请刷新核对。');
+      if(state.error)status('已刷新项目列表。');
+      state.projects=projects.filter(p=>p?.kind==='image');const saved=recall(),id=state.projectId||saved[0];
       if(id&&state.projects.some(p=>p.id===id)){
         const detail=await request(`/api/workshop/datasets/${id}/lesson-four`,{signal:abort.signal});if(token!==readEpoch||!active)return;
         sync(detail,!state.detail,state.experimentId||saved[1]||'');
@@ -83,11 +85,11 @@
     const epochs=Number(slot==='a'?state.epochsA:state.epochsB);if(!Number.isInteger(epochs)||epochs<1||epochs>300)throw Error('训练轮次请选择1～300的整数。');camera.stop();state.trainSlot=slot;state.curves[slot]=[];state.trainStatus='正在准备训练…';render();
     const abort=new AbortController();let timer;const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>abort.abort(),60000);};arm();let detail=null;
     try{
-      const r=await fetch(route('/train'),{method:'POST',signal:abort.signal,body:new URLSearchParams({slot,epochs})});if(!r.ok){const d=await r.json();throw Error(d.detail||'训练未完成。');}
+      const r=await fetch(route('/train'),{method:'POST',signal:abort.signal,body:new URLSearchParams({slot,epochs})});if(!r.ok){const d=await window.CourseAssets.readJSON(r);throw Error(d?.detail||'训练未完成。');}
       const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';
       const handle=line=>{if(!line.trim())return;const event=JSON.parse(line);if(event.type==='error')throw Error(event.message);if(event.type==='features')state.trainStatus=`正在提取图像线索 ${event.done}/${event.total}`;if(event.type==='epoch'){state.curves[slot].push(event.point);state.trainStatus=`方案${slot.toUpperCase()}：${event.point.epoch}/${event.epochs}轮 · 训练损失${event.point.loss.toFixed(4)} · 准确率${pct(event.point.accuracy)}`;for(const key of ['loss','accuracy']){const n=$(`l4Curve-${slot}-${key}`);if(n)n.innerHTML=chart(state.curves[slot],key);}}if(event.type==='complete')detail=event.detail;if($('l4TrainStatus'))$('l4TrainStatus').textContent=state.trainStatus;};
       try{while(true){const part=await reader.read();arm();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});let n;while((n=buffer.indexOf('\n'))>=0){handle(buffer.slice(0,n));buffer=buffer.slice(n+1);}}buffer+=decoder.decode();if(buffer.trim())handle(buffer);}finally{reader.releaseLock();}
-    }catch(error){if(error.name==='AbortError')throw Error('训练连接超过60秒没有响应，后台可能仍在训练。请稍后刷新记录核对，避免重复启动。');throw error;}finally{clearTimeout(timer);abort.abort();}
+    }catch(error){state.trainStatus='未收到完整训练结果，请刷新核对。';if(error.name==='TypeError'||error.name==='SyntaxError')throw Error('训练连接中断或数据无法读取，请刷新项目后核对训练记录。');if(error.name==='AbortError')throw Error('训练连接超过60秒没有响应，后台可能仍在训练。请稍后刷新记录核对，避免重复启动。');throw error;}finally{clearTimeout(timer);abort.abort();}
     if(!detail)throw Error('连接中断，后台可能仍在训练。请稍后刷新记录恢复。');sync(detail);state.trainStatus=`方案${slot.toUpperCase()}已完成训练并保存，验证成绩尚需主动检查。`;status(state.trainStatus);
   });}
   async function savePhotos(){await operation(async()=>{
@@ -109,7 +111,7 @@
     root.addEventListener('change',event=>{if(!active||locked||reading)return;const n=event.target,key=n.dataset.l4Field;if(key){state[key]=n.value;}if(n.id==='l4File'){choosePhotos(n.files);n.value='';}});
     root.addEventListener('click',async event=>{const n=event.target.closest('button[data-l4-action]');if(!n||!active||n.disabled||locked||reading)return;const action=n.dataset.l4Action;
       if(action==='step'){camera.stop();clearPhotos();state.step=Number(n.dataset.step);render();$('l4Title')?.focus();return;}
-      if(action==='overview'){if(canLeave())window.Courses.openOverview();return;}if(action==='refresh'){camera.stop();await load();return;}
+      if(action==='overview'){if(canLeave())window.Courses.openIntroOutline();return;}if(action==='refresh'){camera.stop();await load();return;}
       if(action==='workshop'){camera.stop();window.Workshop?.go(state.projectId);return;}
       if(action==='open-project')return operation(async()=>{if(!state.projectChoice)throw Error('请选择自己的图片分类项目。');sync(await request(`/api/workshop/datasets/${state.projectChoice}/lesson-four`),true);status('项目已打开，选择第3课模型并命名本次上岗检查。');});
       if(action==='create')return operation(async()=>{if(!state.modelId||!state.name.trim())throw Error('先选择第3课模型，并给本次检查起一个名称。');const detail=await request(base()+'/experiments',{method:'POST',body:new URLSearchParams({model_id:state.modelId,name:state.name})});sync(detail,true,detail.lesson_four.experiments.at(-1).id);status('本次检查已创建，训练版本已固定。先用新照片试用旧模型。');});

@@ -191,7 +191,7 @@
     root.addEventListener('click',event=>{if(!active)return;const n=event.target.closest('[data-l5-action]');if(!n){const p=event.target.closest('[data-l5-row],[data-l5-point]');if(p)choosePoint(Number(p.dataset.l5Row??p.dataset.l5Point));return;}if(n.disabled)return;const action=n.dataset.l5Action,l=lesson();
       if(action==='run'&&running){pause('已暂停，已完成的参数更新保留。');render();return;}
       if(action==='step'){pause();state.step=Number(n.dataset.step);mark();render();$('l5Title')?.focus();return;}
-      if(action==='overview'){window.Courses.openOverview();return;}
+      if(action==='overview'){window.Courses.openIntroOutline();return;}
       if(action==='camera'){if(n.dataset.value==='reset'){camera.yaw=-.65;camera.pitch=.6;turnSurface(0,0);}else if(n.dataset.value==='tilt')turnSurface(0,camera.pitch>.8?-.4:.2);else turnSurface(n.dataset.value==='left'?-.2:.2,0);return;}
       if(running)return;
       if(action==='mission'){if(l.mission.input!=='time'||l.mission.target!=='position'){status('再读任务：已知运行时间，希望知道所在位置。请选择对应输入与数值目标。',true);return;}l.mission.submitted=true;mark();status('预测任务已确认，接着观察记录并留下猜测。');render();return;}
