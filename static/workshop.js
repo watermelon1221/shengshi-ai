@@ -20,10 +20,23 @@
   const button = (text, onClick, className = 'tm-sample-button', glyph) => {
     const node = el('button', className); node.type = 'button'; if (glyph) { const span = el('span'); span.innerHTML = icon(glyph); node.append(span); } node.append(document.createTextNode(text)); node.addEventListener('click', onClick); return node;
   };
-  async function request(url, options = {}) {
-    const response = await fetch(url, options); const result = await response.json();
-    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '操作没有完成，请检查输入后重试。');
-    return result;
+  async function fetchWorkshop(url, options) {
+    let response;
+    try { response = await fetch(url, options); }
+    catch { throw new Error('无法连接训练工作坊，请检查本机服务后重试。'); }
+    if (response.ok) return response;
+    const error = await response.json().catch(() => null);
+    if (typeof error?.detail === 'string' && error.detail.trim()) throw new Error(error.detail);
+    if (response.status === 429) throw new Error('训练工作坊正忙，请稍后重试。');
+    if (response.status === 503) throw new Error('训练工作坊暂不可用。静态预览不含训练服务，请启动本机服务后重试。');
+    throw new Error('操作没有完成，请检查输入和本机服务后重试。');
+  }
+  async function readResult(response) {
+    try { return await response.json(); }
+    catch { throw new Error('训练工作坊返回的数据无法读取，请检查本机服务后重试。'); }
+  }
+  async function request(url, options) {
+    return readResult(await fetchWorkshop(url, options));
   }
   const fields = values => new URLSearchParams(values);
   function renderCurves(points, bestEpoch) {
@@ -76,13 +89,14 @@
     });
   }
   async function trainStream(url, options) {
-    const response = await fetch(url, options);
-    if (!response.ok) { const error = await response.json(); throw new Error(typeof error.detail === 'string' ? error.detail : '训练未完成，请检查参数。'); }
-    if (!response.body?.getReader || !response.headers?.get('content-type')?.includes('ndjson')) return response.json();
+    const response = await fetchWorkshop(url, options);
+    if (!response.body?.getReader || !response.headers?.get('content-type')?.includes('ndjson')) return readResult(response);
     const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '', result = null;
     const handle = line => {
       if (!line.trim()) return;
-      const event = JSON.parse(line);
+      let event;
+      try { event = JSON.parse(line); }
+      catch { throw new Error('训练进度无法读取，请稍后从历史训练记录查看结果。'); }
       if (event.type === 'error') throw new Error(event.message);
       if (event.type === 'features') $('workshopModelStatus').textContent = `正在准备训练特征 ${event.done}/${event.total}，首次提取可能需要稍等…`;
       if (event.type === 'epoch') {

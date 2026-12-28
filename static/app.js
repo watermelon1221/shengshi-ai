@@ -134,7 +134,6 @@ let currentResult = null;
 let hasDrawing = false;
 let labFile = null;
 let speechRecognition = null;
-let speechListening = false;
 let chatTurns = [];
 let chatDraft = '';
 let toastTimer;
@@ -233,7 +232,7 @@ function selectTask(id) {
   window.NeuralPlayground?.deactivate();
   window.NeuralConnections?.deactivate();window.LedDigits?.deactivate();window.CNNExperience?.deactivate();window.RNNExperience?.deactivate();window.SemanticExperience?.deactivate();window.MazeExperience?.deactivate();window.BalanceExperience?.deactivate();window.TrafficExperience?.deactivate();window.Autoencoder?.deactivate();window.GANExperience?.deactivate();window.DiffusionExperience?.deactivate();window.LinearExperience?.deactivate();window.PolynomialExperience?.deactivate();window.FittingExperience?.deactivate();window.LogisticExperience?.deactivate();window.KNNExperience?.deactivate();window.SVMExperience?.deactivate();window.DecisionTreeExperience?.deactivate();window.ForestExperience?.deactivate();window.BayesExperience?.deactivate();window.MetricsExperience?.deactivate();window.KMeansExperience?.deactivate();window.PreprocessExperience?.deactivate();window.PCAExperience?.deactivate();window.FeatureExperience?.deactivate();window.ChallengeExperience?.deactivate();
   window.Workshop?.stopMedia();
-  speechRecognition?.abort?.(); speechRecognition = null; speechListening = false; window.speechSynthesis?.cancel();
+  cancelSpeechRecognition(); window.speechSynthesis?.cancel();
   const previousTask = selectedTask;
   selectedTask = id;
   const task = taskInfo();
@@ -486,7 +485,7 @@ function labField(label, id, placeholder, rows = 4) {
 }
 function renderLab(lab) {
   if (labFile) URL.revokeObjectURL($('labImagePreview').src);
-  labFile = null; speechListening = false; speechRecognition?.stop?.(); speechRecognition = null;
+  labFile = null; cancelSpeechRecognition();
   $('labCategory').textContent = lab.category || 'AI 智能';
   $('labTitle').textContent = lab.name; $('labSubtitle').textContent = lab.subtitle; $('labModel').textContent = lab.model; $('labHint').textContent = lab.hint;
   $('labWorkspace').classList.toggle('chat-workspace', lab.id === 'chat');
@@ -648,16 +647,48 @@ async function submitLab(action = '') {
   catch (error) { $('labError').textContent = error.message || '无法连接本机服务。'; $('labError').hidden = false; $('labStatus').textContent = '请重试'; }
   finally { busy = false; pendingControls.forEach(control => { control.disabled = false; }); $('labResultContent').removeAttribute('aria-busy'); }
 }
+function cancelSpeechRecognition() {
+  const previous = speechRecognition;
+  if (!previous) return;
+  speechRecognition = null; // Ignore even synchronous abort events and delayed results.
+  previous.abort?.();
+  const button = document.querySelector('[data-lab-action="start-stt"]');
+  if (button) button.textContent = '开始说话';
+  if ($('labSpeechStatus')) $('labSpeechStatus').textContent = '准备就绪';
+}
 function toggleSpeechRecognition(button) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) { $('labSpeechStatus').textContent = '当前浏览器不支持语音识别，请使用最新版 Chrome 或 Edge。'; return; }
-  if (speechListening) { speechRecognition.stop(); return; }
-  speechRecognition = new Recognition(); speechRecognition.lang = 'zh-CN'; speechRecognition.interimResults = true; speechRecognition.continuous = false;
-  speechRecognition.onstart = () => { speechListening = true; button.textContent = '停止说话'; $('labSpeechStatus').textContent = '正在聆听…'; };
-  speechRecognition.onresult = event => { $('labText').value = Array.from(event.results).map(item => item[0].transcript).join(''); };
-  speechRecognition.onerror = event => { $('labSpeechStatus').textContent = event.error === 'not-allowed' ? '麦克风权限未允许。' : '没有听清，请再试一次。'; };
-  speechRecognition.onend = () => { speechListening = false; button.textContent = '开始说话'; if ($('labSpeechStatus')) $('labSpeechStatus').textContent = '识别完成'; };
-  speechRecognition.start();
+  const status = $('labSpeechStatus'), output = $('labText');
+  if (!Recognition) { status.textContent = '当前浏览器不支持语音识别，请使用最新版 Chrome 或 Edge。'; return; }
+  if (speechRecognition) { speechRecognition.stop(); return; }
+  const recognition = new Recognition();
+  speechRecognition = recognition;
+  recognition.lang = 'zh-CN';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  let heard = false;
+  const finish = message => {
+    if (speechRecognition !== recognition) return;
+    speechRecognition = null;
+    button.textContent = '开始说话';
+    status.textContent = message;
+  };
+  recognition.onstart = () => {
+    if (speechRecognition !== recognition) return;
+    button.textContent = '停止说话';
+    status.textContent = '正在聆听…';
+  };
+  recognition.onresult = event => {
+    if (speechRecognition !== recognition) return;
+    const text = Array.from(event.results).map(item => item[0].transcript).join('');
+    heard = Boolean(text.trim());
+    if (heard) output.value = text;
+  };
+  recognition.onerror = event => finish(['not-allowed', 'service-not-allowed'].includes(event.error)
+    ? '麦克风权限未允许。' : '没有听清，请再试一次。');
+  recognition.onend = () => finish(heard ? '识别完成' : '没有听清，请再试一次。');
+  try { recognition.start(); }
+  catch { finish('无法启动语音识别，请检查麦克风设置后重试。'); }
 }
 function speakText() { const text = $('labText')?.value.trim(); if (!text) { toast('请先输入要朗读的文字。'); return; } if (!window.speechSynthesis) { toast('当前浏览器不支持文字转语音。'); return; } window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.lang = 'zh-CN'; window.speechSynthesis.speak(utterance); renderLabResult({text}, 'tts'); }
 function updateSamples() {
@@ -878,7 +909,7 @@ function navigate(page) {
   if(busy){toast('当前任务还在处理中，请稍等片刻。');return;}
   window.Courses?.deactivate();
   stopCamera();
-  speechRecognition?.abort?.(); speechRecognition = null; speechListening = false; window.speechSynthesis?.cancel();
+  cancelSpeechRecognition(); window.speechSynthesis?.cancel();
   window.SurfExperience?.deactivate();
   window.MemeExperience?.deactivate();
   window.VoiceDino?.deactivate();
@@ -950,7 +981,7 @@ document.querySelectorAll('#secondaryNav .secondary-item').forEach(button=>butto
   document.querySelectorAll('#secondaryNav .secondary-item').forEach(item=>item.classList.toggle('active',item===button));
   const available=allTasks().filter(task=>task.implemented!==false&&(selectedCategory==='all'||(task.category||'视觉智能')===selectedCategory));
   if(!available.length){
-    stopCamera();speechRecognition?.abort?.();speechRecognition=null;speechListening=false;window.speechSynthesis?.cancel();
+    stopCamera();cancelSpeechRecognition();window.speechSynthesis?.cancel();
     for(const name of ['SurfExperience','MemeExperience','VoiceDino','VoiceAssistant','ImageSearchExperience','SpeakerExperience','NeuralPlayground','NeuralConnections','LedDigits','CNNExperience','RNNExperience','MazeExperience','BalanceExperience','TrafficExperience','SemanticExperience','Autoencoder','GANExperience','DiffusionExperience','LinearExperience','PolynomialExperience','FittingExperience','LogisticExperience','KNNExperience','SVMExperience','DecisionTreeExperience','ForestExperience','BayesExperience','MetricsExperience','KMeansExperience','PreprocessExperience','PCAExperience','FeatureExperience','ChallengeExperience'])window[name]?.deactivate();
     for(const id of ['surfWorkspace','memeWorkspace','voiceDinoWorkspace','voiceAssistantWorkspace','imageSearchWorkspace','speakerWorkspace','neuralPlaygroundWorkspace','neuralConnectionsWorkspace','ledDigitsWorkspace','cnnWorkspace','rnnWorkspace','mazeWorkspace','balanceWorkspace','trafficWorkspace','semanticWorkspace','autoencoderWorkspace','ganWorkspace','diffusionWorkspace','linearWorkspace','polynomialWorkspace','fittingWorkspace','logisticWorkspace','knnWorkspace','svmWorkspace','treeWorkspace','forestWorkspace','bayesWorkspace','metricsWorkspace','kmeansWorkspace','preprocessWorkspace','pcaWorkspace','featuresWorkspace','challengeWorkspace','workspace','labWorkspace'])$(id).hidden=true;
     selectedTask=null;$('pendingCategoryWorkspace').hidden=false;document.querySelector('#experiencePage .hero').hidden=true;
@@ -999,8 +1030,8 @@ $('doodleBrush').addEventListener('input',()=>{$('doodleBrushValue').textContent
 $('inferButton').addEventListener('click',infer);
 $('threshold').addEventListener('input',()=>{$('thresholdValue').textContent=$('threshold').value+'%';resetResult();});
 $('downloadButton').addEventListener('click',()=>{if(!currentResult)return;const link=document.createElement('a');link.href=currentResult.image;link.download=`省实AI-${currentResult.task_name}-${Date.now()}.jpg`;document.body.append(link);link.click();link.remove();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
-window.addEventListener('pagehide',()=>{stopCamera();if(previewUrl)URL.revokeObjectURL(previewUrl);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCamera();cancelSpeechRecognition();}});
+window.addEventListener('pagehide',()=>{stopCamera();cancelSpeechRecognition();if(previewUrl)URL.revokeObjectURL(previewUrl);});
 $('heroCourses').addEventListener('click', () => {
   if (navigate('courses') === false || $('coursesPage').hidden) return;
   window.Courses.openOverview();
