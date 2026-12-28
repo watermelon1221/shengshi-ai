@@ -3,7 +3,7 @@ name: Classroom regression
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [ci/verify-lessons]
   workflow_dispatch:
 
 permissions:

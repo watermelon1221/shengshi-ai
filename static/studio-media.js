@@ -82,7 +82,7 @@
         </section>
         <section class="lab-card">
           <h2>识别结果</h2>
-          <p class="lab-note">点一行，在原图上核对它的位置。</p>
+          <p class="lab-note" data-line-hint hidden>点一行，在原图上核对它的位置。</p>
           <div data-lines></div>
           ${extract ? `<h2>从文字中提取安排</h2>
             <button data-extract disabled>提取时间和地点</button>
@@ -125,7 +125,7 @@
         <p class="${warnings.length ? 'lab-warn' : 'lab-note'}">${warnings.join(' ') || '候选字段符合这张通知。请在图上找到对应证据。'}</p>`;
     }
     function summary([key, row]) {
-      return [conditions[key] + ' · 合成通知', ...row.reference, 'RapidOCR 原文', row.ocr.text || '零行',
+      return [conditions[key] + ' · 合成通知', ...row.reference, 'RapidOCR 原文', row.ocr.text.trim() ? row.ocr.text : '零行',
         ...(row.answer ? [row.answer.source + ' · ' + row.answer.model, row.answer.raw] : [])].join('\n');
     }
     function draw() {
@@ -133,6 +133,7 @@
       showImage();
       $('[data-reference] pre').textContent = image.lines.join('\n');
       const lines = $('[data-lines]');
+      $('[data-line-hint]').hidden = !row?.ocr.lines.length;
       lines.innerHTML = row ? `<p>本图识别到 ${row.ocr.count} 行</p>` : '';
       row?.ocr.lines.forEach((line, i) => {
         const btn = document.createElement('button');
@@ -148,7 +149,8 @@
         lines.append(btn);
       });
       hint(root, !row ? (records.size ? '图片已经换好。再点「识别这张图」，对照前一次的结果。' : '') :
-        extract && !row.answer && row.ocr.text ? '先核对教室号，再点「提取时间和地点」。模型只能读到这些文字。' :
+        !row.ocr.text.trim() ? '没有识别到文字。请重新识别，或换成清晰图再试。' :
+        extract && !row.answer ? '先核对教室号，再点「提取时间和地点」。模型只能读到这些文字。' :
         extract ? (image.room ? '换成「遮住新地点」再试。没有新教室号时，答案还可信吗？' :
           '核对「请勿前往」这几个字。看见一个教室号，能确定它就是新地点吗？') :
         select.value === 'clear' ? '把图片换成「强模糊」再识别。除了行数，还要核对每行的字。' :
@@ -182,7 +184,7 @@
           if (signal.aborted) return;
           records.set(select.value, {reference: image.lines, ocr});
         }
-        status.textContent = current().ocr.text ? '' : '本次没有识别到文字。请改用清晰图或重试。';
+        status.textContent = current().ocr.text.trim() ? '' : '本次没有识别到文字。请改用清晰图或重试。';
         draw();
         const updated = isText ? $('[data-answer]') : $('[data-lines]');
         if (matchMedia('(max-width:850px)').matches || isText) updated.scrollIntoView({block:'nearest'});
@@ -307,7 +309,7 @@
       if (signal.aborted) return;
       if (info.tasks?.some(t => t.id === 'digits' && t.ready)) {
         engine.add(new Option('本机 DigitNet', 'digits'));
-        if (!busy && !records.length) engine.value = 'digits';
+        if (!hasInk && !busy && !records.length) engine.value = 'digits';
       }
       help();
     }).catch(() => { if (!signal.aborted) help(); });
@@ -461,11 +463,15 @@
       cancel.hidden = !controller;
     }
     controls();
+    // Textareas normalize newlines. Keep the original model response for export.
+    function original(mode) {
+      return drafts[mode].raw.replace(/\r\n?/g, '\n');
+    }
     function showRevision() {
       const raw = revision.value;
       const lines = raw.split(/[，。！？；,!?;\n\r]+/u).map(line => line.trim()).filter(Boolean);
       const counts = lines.map(line => (line.match(/[一-鿿]/g) || []).length);
-      $('[data-revision-status]').textContent = raw === drafts[base.value].raw
+      $('[data-revision-status]').textContent = raw === original(base.value)
         ? '当前内容与原稿相同。直接改字，原稿会保留。'
         : `手改稿共 ${lines.length} 句，各句汉字数为 ${counts.join('、') || '0'}。`;
     }
@@ -482,7 +488,7 @@
       if (controller || drafts[mode]) return;
       const brief = Object.fromEntries(fields.map(field => [field.dataset.brief, field.value.trim()]));
       if (!Object.values(brief).every(Boolean)) {
-        status.textContent = '请先填好主题、画面、感受和读者。';
+        status.textContent = mode === 'simple' ? '请先填写主题。' : '请先填好画面、感受和读者。';
         return;
       }
       controller = new AbortController();
@@ -524,7 +530,8 @@
       ...Object.entries(drafts).map(([mode, draft]) => [
         mode === 'simple' ? 'A · 主题稿' : 'B · 补充稿', draft.source + ' · ' + draft.model,
         draft.system, draft.prompt, draft.raw, '各句字数　' + draft.format.counts.join('、'),
-        edits[mode] && edits[mode] !== draft.raw ? '人工改写\n' + edits[mode] : '未改写'
+        edits[mode] === '' ? '手改稿已清空' :
+          edits[mode] && edits[mode] !== original(mode) ? '人工改写\n' + edits[mode] : '未改写'
       ].join('\n')),
       '可核对的要求\n' + $('[data-criterion]').value,
       '主观评价与修改依据\n' + $('[data-reason]').value
@@ -586,6 +593,8 @@
       clearInterval(interval);
       if (current && timer.state !== 'idle') {
         current.action = timer.state === 'done' ? '计时结束' : '曾启动，已停止';
+        $('[data-intent]').textContent = current.action;
+        hint(root, '试试「缺时长」，再点「解析动作」。');
         displayRows();
       }
       timer.cancel();
@@ -651,13 +660,14 @@
       hint(root, '计时器正在运行。点「停止计时」，再换一种说法试试。');
       timer.start(current.seconds);
       current.action = '已启动';
+      $('[data-intent]').textContent = `倒计时 ${current.seconds} 秒，已启动`;
       start.disabled = true;
       stop.disabled = false;
       tick();
       interval = setInterval(tick, 200);
       displayRows();
     };
-    stop.onclick = () => { stopTimer(); hint(root, '试试「缺时长」，再点「解析动作」。'); };
+    stop.onclick = stopTimer;
     function leave() {
       if (recorder.phase !== 'idle') recorder.cancel('已停止录音。仍可用文字参加实验。');
       stopTimer();

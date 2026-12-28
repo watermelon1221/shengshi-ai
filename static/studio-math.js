@@ -1,8 +1,6 @@
 'use strict';
 (() => {
-  const {MLGradientCore: line, CourseSixCore: knn, NNNeuronCore: neuron,
-    NNConvolutionCore: conv, NNEmbeddingCore: embedding, NNAttentionCore: attention,
-    NNLanguageCore: language, NNDiffusionCore: diffusion, RLQLearningCore: rl} = window;
+  // Each lesson loads its own core before mounting, not when this shared script runs.
   const fmt = (v, n = 3) => String(Number(v.toFixed(n)));
   const pct = v => fmt(v * 100, v < 0.0001 || v > 0.9999 ? 6 : 2) + '%';
   const vec = a => '(' + a.map(x => fmt(x)).join(', ') + ')';
@@ -33,9 +31,9 @@
     const draw = () => {
       if (signal.aborted) return;
       root.querySelectorAll('.sm-slider input').forEach(el => { el.previousElementSibling.textContent = el.value; });
-      const expanded = [...live.querySelectorAll('.sm-proof[open]')].map(el => el.firstElementChild.textContent);
+      const expanded = [...live.querySelectorAll('details[open]')].map(el => el.firstElementChild.textContent);
       live.innerHTML = paint(values());
-      live.querySelectorAll('.sm-proof').forEach(el => {
+      live.querySelectorAll('details').forEach(el => {
         el.open = expanded.includes(el.firstElementChild.textContent);
       });
     };
@@ -95,9 +93,9 @@
     const lines = words.map((w,i) => {
       const x = 80 + i * 180, hidden = masked && i > q;
       const width = 1 + weights[i]*25;
-      return `<path d="M${x} 48 Q${x} 91 260 114" fill="none" stroke="${hidden ? '#aaabbd' : i === 1 ? teal : violet}"
+      return `<path d="M${x} 57 Q${x} 91 260 114" fill="none" stroke="${hidden ? '#aaabbd' : i === 1 ? teal : violet}"
         stroke-opacity=".68" stroke-width="${width}" ${hidden ? 'stroke-dasharray="4 4"' : ''}/>` +
-        text(x,23,w) + text(x,42,hidden ? '被遮住 · 0%' : fmt(weights[i]*100,1)+'%');
+        text(x,23,w) + text(x,49,hidden ? '被遮住 · 0%' : fmt(weights[i]*100,1)+'%');
     }).join('');
     return diagram('各词汇入查询位置的注意力权重', lines + dot(260,115,7,teal) +
       text(260,145,'汇入「'+words[q]+'」'),
@@ -110,7 +108,7 @@
       const x = 22 + start*476;
       start += p;
       return `<rect x="${x}" y="44" width="${p*476}" height="36" fill="${['#9eb5d5','#cc9e61',violet,teal,'#b66279'][i]}"/>` +
-        (p>.14 ? text(x+p*238,104,language.words[i]) : '');
+        (p>.14 ? text(x+p*238,104,window.NNLanguageCore.words[i]) : '');
     });
     const u = 22 + r.u * 476;
     return diagram('候选词的概率区间和随机落点', strips.join('') +
@@ -126,17 +124,18 @@
         dot(endX,endY,5,active?teal:violet);
     };
     const place = (key,x,y) => dot(x,y,9,state===key?orange:violet) +
-      text(x,y+27,rl.labels[key]+(state===key?' · 在这里':''));
+      text(x,y+27,window.RLQLearningCore.labels[key]+(state===key?' · 在这里':''));
     return diagram('路口与前厅的送书路线及各行动估计',
-      road('corner','near',52,92,148,26) + road('corner','hall',52,92,264,92) +
+      road('corner','near',66,92,148,26) + road('corner','hall',66,92,264,92) +
       road('hall','counter',264,92,378,26) + road('hall','locker',264,92,378,158) +
-      place('corner',52,92) + place('hall',264,92) +
+      place('corner',66,92) + place('hall',264,92) +
       text(213,30,'转交 '+fmt(q.corner.near)) + text(165,81,'走到前厅 '+fmt(q.corner.hall)) +
       text(447,30,'柜台 '+fmt(q.hall.counter)) + text(447,162,'自助点 '+fmt(q.hall.locker)),
       '橙点是你，绿线是推荐路线。按钮标的是眼前奖励，路线标的是预计能拿到的累计回报。',182);
   }
 
   window.Studio.register(17, (root, signal) => {
+    const line = window.MLGradientCore;
     const initial = line.evaluate(2, 1);
     experiment(root, signal, card('小车从哪里出发？每秒走多远？',
       pair(slider('w', '速度 w（米/秒）', 2, 0, 4, 0.25), slider('b', '起点 b（米）', 1, 0, 6, 0.5)) +
@@ -160,6 +159,7 @@
   });
 
   window.Studio.register(18, (root, signal) => {
+    const knn = window.CourseSixCore;
     experiment(root, signal, card('卡片尺寸', select('k', '参与投票的邻居数 K', knn.ks.map(k => [k, k]), 3) + pair(
       slider('x', '卡片宽 x（厘米）', 7, 2, 12, 0.1), slider('y', '卡片高 y（厘米）', 4, 1, 9, 0.1))), ({x, y, k}) => {
       const {neighbors, votes, label} = knn.predict(knn.build(knn.train, {k: Number(k)}), {x, y});
@@ -169,7 +169,7 @@
         [1, 3, 5, 7, 9].map(v => segment(50, Y(v), 290, Y(v), grid) + text(30, Y(v) + 4, v)).join('') +
         neighbors.map(r => segment(X(x), Y(y), X(r.x), Y(r.y), '#aca2c8', true)).join('') +
         knn.train.map(r => dot(X(r.x), Y(r.y), 5, r.label ? teal : violet)).join('') +
-        neighbors.map(r => text(X(r.x) + 15, Y(r.y) - 4, r.id)).join('') +
+        neighbors.map(r => text(X(r.x) + 15, Math.max(16, Y(r.y) - 4), r.id)).join('') +
         `<circle cx="${X(x)}" cy="${Y(y)}" r="7" fill="none" stroke="${orange}" stroke-width="3"/>`;
       return pair(card('橙圈是待分卡片 Q' + vec([x, y]), chart('宽为横轴，高为纵轴，虚线连接参与投票的样本', plot) +
         note('横轴是宽，纵轴是高。紫点为甲，绿点为乙，橙圈是 Q。两轴均用厘米，距离相同按原样本序号。')),
@@ -180,6 +180,7 @@
   });
 
   window.Studio.register(19, (root, signal) => {
+    const line = window.MLGradientCore;
     const rates = [0.05, 0.25, 0.5, 0.9, 1, 1.1];
     const initial = line.evaluate(2, 1), reference = line.step(2, 1, 0.05, 'scalar').after;
     let revealed = false;
@@ -213,24 +214,28 @@
   });
 
   window.Studio.register(20, (root, signal) => {
+    const neuron = window.NNNeuronCore;
     const preset = {...neuron.defaults, b: -4};
     experiment(root, signal, card('温室自动浇水', `<div class="sm-fields">${neuron.fields.map(f =>
       slider(f.key, f.label, preset[f.key], f.min, f.max, f.step)).join('')}</div>` +
       button('shift', '改变偏置 → −4.25') + ' ' + button('reset', '还原初值', true)), values => {
       const r = neuron.evaluate(values), base = neuron.evaluate(preset);
       const verdict = s => s.decision ? '浇水' : '暂不浇水';
+      // At the slider limits σ(−26) and σ(22) are still strictly between 0 and 1.
+      const score = r.p < 0.0001 ? '＜0.01%' : r.p > 0.9999 ? '＞99.99%' : pct(r.p);
+      const probability = r.p < 0.00001 || r.p > 0.99999 ? r.p.toFixed(12) : fmt(r.p, 5);
       const flow = segment(132,27,245,83,violet) + segment(132,83,245,83,violet) + segment(132,139,245,83,violet) +
         segment(245,83,391,83,teal) + dot(245,83,9,teal) + dot(391,83,7,r.decision?teal:orange) +
         text(70,31,'干燥 '+r.contribution1) + text(70,87,'炎热 '+r.contribution2) + text(70,143,'偏置 '+r.b) +
-        text(245,60,'相加 '+r.z) + text(392,60, pct(r.p)) + text(392,113,verdict(r));
+        text(245,60,'相加 '+r.z) + text(392,60,score) + text(392,113,verdict(r));
       return diagram('两项贡献与偏置相加后决定是否浇水',flow,
         '读数乘以权重，再加偏置。总和达到 0，分数就达到 50%，浇水启动。') +
         more('查看每项读数的贡献与计算公式', pair(card('每项贡献 = 读数 × 权重', table(['来源', '读数', '权重', '贡献'], [
         ['干燥', r.x1, r.w1, r.contribution1], ['炎热', r.x2, r.w2, r.contribution2]]) +
         result(`z = ${r.contribution1} + (${r.contribution2}) + (${r.b}) = <b>${r.z}</b>`)),
-      card('分数达到 50% 就浇水', `<p>σ(z) = 1 / (1 + exp(−z)) ≈ ${fmt(r.p, 5)}</p>
+      card('分数达到 50% 就浇水', `<p>σ(z) = 1 / (1 + exp(−z)) ≈ ${probability}</p>
         <div class="sm-meter"><div style="width:${r.p * 100}%"></div></div>` +
-        result(`初始 ${pct(base.p)} · ${verdict(base)} → <b>${pct(r.p)} · ${verdict(r)}</b>`) +
+        result(`初始 ${pct(base.p)} · ${verdict(base)} → <b>${score} · ${verdict(r)}</b>`) +
         note('偏置整体移动分数，权重决定读数变化的影响。这是手工参数的教学模型，未用温室数据校准。'))));
     }, (name, values, input) => {
       if (name === 'shift') input('b').value = -4.25;
@@ -243,6 +248,7 @@
       row.map((v, j) => cell(v, i, j)).join('')).join('')}</div>`;
   }
   window.Studio.register(21, (root, signal) => {
+    const conv = window.NNConvolutionCore;
     let row = 2, col = 2, pattern, input;
     experiment(root, signal, card('一张图，两种检测方向', `<div class="lab-row">${
       select('image', '输入图案', [['vertical', '竖线'], ['horizontal', '横线'], ['cross', '十字']])}${
@@ -289,7 +295,7 @@
     const words = [...new Set([...x, ...y])];
     const counts = tokens => words.map(w => tokens.filter(v => v === w).length);
     const left = counts(x), right = counts(y);
-    return {...embedding.cosine(left, right), words, left, right};
+    return {...window.NNEmbeddingCore.cosine(left, right), words, left, right};
   }
   window.Studio.register(22, (root, signal) => {
     const fixed = '周五下午篮球比赛在体育馆举行';
@@ -303,10 +309,12 @@
       const r = similarity(a, b);
       if (!r) return result('两条通知都要包含文字或数字。零向量没有可比较的方向。');
       const theta = angle(r.value);
+      const cos = Math.cos(theta), sin = Math.sin(theta);
+      const endX = 170 + 100 * cos, endY = 130 - 100 * sin;
       const picture = segment(170,130,366,130,violet) +
-        segment(170,130,170+116*Math.cos(theta),130-116*Math.sin(theta),teal) +
+        segment(170,130,endX,endY,teal) +
         dot(170,130,4,orange) + text(390,135,'A') +
-        text(170+116*Math.cos(theta),113-94*Math.sin(theta),'B') +
+        text(endX + 18 * sin, endY - 16 * cos, 'B') +
         text(415,62,fmt(theta*180/Math.PI,1)+'°');
       return result(`当前用词相似度　<b>${fmt(r.value,4)}</b>（越接近 1，用词越相似）`) + diagram('两条通知的词频向量夹角',picture,
         '把两个向量放在同一平面，只看夹角，线长不代表字数。夹角越小，词频分布越相似。') +
@@ -320,12 +328,13 @@
   });
 
   function projections() {
-    const words = Object.entries(attention.embeddings).map(([word, x]) => word + vec(x));
+    const words = Object.entries(window.NNAttentionCore.embeddings).map(([word, x]) => word + vec(x));
     return `<details class="sm-projections"><summary>怎么从词算出 Q、K、V？</summary>
       <p>先查表，得到${words.join('、')}。把每个词的两个数记为 (u, v)。</p>
       <p>本例固定用 Q = (u+v, v)，K = (u, u+v)，V = (u+0.5v, v)。用 Q 和各个 K 算匹配程度，再按权重汇总各个 V。</p></details>`;
   }
   window.Studio.register(23, (root, signal, {verb:initialVerb} = {}) => {
+    const attention = window.NNAttentionCore;
     let changed = false;
     const share = v => fmt(v * 100, 1) + '%';
     experiment(root, signal, card('查询位置决定哪个词接收信息', `<div class="lab-row">${
@@ -334,6 +343,8 @@
       const q = Number(query), r = attention.row(verb, q);
       const other = attention.row(verb === '阅读' ? '整理' : '阅读', q);
       if (verb === '整理') changed = true;
+      const subject = q === 1 ? '中间词分给自己的权重' : `「${r.words[q]}」分给中间词的权重`;
+      const previous = changed ? `${other.words[1]} ${share(other.alpha[1])} → ` : '';
       const terms = r.words.map((word, j) => [word, vec(r.K[j]), fmt(r.dot[j]) + ' / √2', share(r.alpha[j])]);
       const compare = changed
         ? `从「${other.words[1]}」换成「${verb}」，查询词的查表向量 ${vec(other.X[q])} → ${vec(r.X[q])}。
@@ -341,7 +352,7 @@
            它贡献的向量 ${vec(other.contributions[1])} → ${vec(r.contributions[1])}，原输出是 ${vec(other.output)}。`
         : `查询词的查表向量是 ${vec(r.X[q])}。先猜一猜，再把中间词换成「整理」，比较两次计算。`;
       return attentionFlow(r.words, r.alpha, q) +
-        result(`「${r.words[q]}」分给中间词的权重：${verb === '阅读' ? '阅读 ' + share(r.alpha[1]) : '阅读 ' + share(other.alpha[1]) + ' → 整理 ' + share(r.alpha[1])}`) + more('查看注意力的计算过程', projections() + pair(card('用查询向量找匹配的词',
+        result(`${subject}：${previous}${verb} ${share(r.alpha[1])}`) + more('查看注意力的计算过程', projections() + pair(card('用查询向量找匹配的词',
         `<p>Q 代表当前位置要找的信息，K 代表各词可供匹配的特征。把 Q = ${vec(r.q)} 与每行 K 对应项相乘再求和，得到点积。除以 √2 得到分数，再把分数换成总和为 1 的权重。</p>` +
         table(['来源', 'K', '分数 s', '权重'], terms) +
         note(`权重 = exp(s) / 所有 exp(s) 之和。例如第一行 s ≈ ${fmt(r.score[0])}，权重约 ${share(r.alpha[0])}。这是固定参数的单头教学计算，没有读取聊天模型内部状态。`)),
@@ -358,7 +369,7 @@
     return x.map(v => (v - mean) / Math.sqrt(variance + 1e-5));
   }
   function block(row, causal) {
-    const r = attention.run('阅读', causal);
+    const r = window.NNAttentionCore.run('阅读', causal);
     const input = [...r.X[row], 0], [a, b] = r.Z[row];
     const projected = [a, b, a - b];
     const first = normalize(input.map((v, i) => v + projected[i]));
@@ -389,10 +400,14 @@
   });
 
   window.Studio.register(25, (root, signal) => {
+    const language = window.NNLanguageCore;
     const prefix = ['今天', '学校', '举行'];
+    // The first draw advances by 1664525 / 2^32 per seed. Two sweeps of [0, 1)
+    // reach even the two tiny intervals at T = 0.5 without changing existing seeds.
+    const maxSeed = 5160;
     experiment(root, signal, card('今天　学校　举行　____',
       pair(select('temperature', '温度 T', [0.5, 1, 2].map(t => [t, t]), 2),
-        slider('seed', '种子', 1200, 0, 2000, 1)) +
+        slider('seed', '种子', 1200, 0, maxSeed, 1)) +
       note('温度控制各个词的机会有多悬殊。种子用来重现同一次抽样。')), ({temperature, seed}) => {
       const r = language.generateStep(prefix, 'sample', Number(temperature), seed);
       const base = language.generateStep(prefix, 'sample', 0.5, seed);
@@ -419,12 +434,14 @@
     return `<figure>${chart(title, axes + dots, '0 0 220 150')}<figcaption>${title}</figcaption></figure>`;
   }
   function trace(model, seed) {
+    const diffusion = window.NNDiffusionCore;
     const steps = [];
     steps[diffusion.T] = diffusion.noisePoints(seed);
     for (let t = diffusion.T; t > 0; t--) steps[t - 1] = diffusion.reverse(model, steps[t], t).next;
     return steps;
   }
   window.Studio.register(29, (root, signal) => {
+    const diffusion = window.NNDiffusionCore;
     const model = diffusion.init(), start = diffusion.loss(model);
     const samples = diffusion.real.slice(0, 64);
     const traces = {};
@@ -488,6 +505,7 @@
   });
 
   function replay(actions, nearReward) {
+    const rl = window.RLQLearningCore;
     const q = rl.zero(), rows = [];
     q.hall.counter = 3;
     let state = 'corner';
@@ -502,9 +520,10 @@
     return {q, rows, state, preferred: rl.greedy(q, state)};
   }
   window.Studio.register(32, (root, signal) => {
-    const actions = [];
+    const rl = window.RLQLearningCore;
+    const actions = [], maxReward = 6;
     experiment(root, signal, card('帮图书馆送一本书',
-      '<div class="reward-controls">' + slider('reward', '就近转交奖励', -1, -2, 6, 0.5) +
+      '<div class="reward-controls">' + slider('reward', '就近转交奖励', -1, -2, maxReward, 0.5) +
       button('reset', '清空经历', true) + '</div>'), ({reward}) => {
       const base = replay(actions, 2), test = replay(actions, reward);
       const last = test.rows.at(-1);
@@ -526,13 +545,22 @@
         result(`在${rl.labels[test.state]}选 Q 最大的动作<br>原奖励 → ${rl.names[base.preferred]}<br>改奖励 → <b>${rl.names[test.preferred]}</b>`) +
         note('两列只改变就近转交的奖励。并列时按表中顺序选第一项。你可以主动试别的动作，观察新反馈会不会改写推荐。'))));
     }, name => {
-      if (name === 'reset') actions.length = 0;
-      else actions.push(name);
-      const delivered = actions.filter(a => a === 'counter').length;
-      window.Studio.hint(root, !actions.length ? '' :
-        name === 'hall' ? '到达前厅。点「柜台送达」，看这次送达会更新哪一个数。' :
-        delivered >= 2 && actions.includes('near') ? '把就近转交奖励慢慢调到 6。观察路口的绿线什么时候转向。' :
-        '再从路口点「走到前厅」。送达后的奖励，什么时候能影响路口的选择？');
+      if (name === 'reset') {
+        actions.length = 0;
+        return window.Studio.hint(root, '');
+      }
+      actions.push(name);
+      let hint;
+      if (name === 'hall') hint = '到达前厅。点「柜台送达」，看这次送达会更新哪一个数。';
+      else if (!actions.includes('near')) hint = '点一次「就近转交」，再比较两条路的估计。';
+      else if (actions.filter(a => a === 'counter').length < 2) {
+        hint = '再从路口点「走到前厅」。送达后的奖励，什么时候能影响路口的选择？';
+      } else {
+        hint = replay(actions, maxReward).preferred === 'near'
+          ? `把就近转交奖励从 −1 慢慢调到 ${maxReward}。观察路口的绿线什么时候转向。`
+          : `目前奖励调到 ${maxReward} 也不会转向。再点一次「就近转交」，看它的估计怎样变化。`;
+      }
+      window.Studio.hint(root, hint);
     });
   });
 })();

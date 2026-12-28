@@ -18,23 +18,35 @@ async function check(browser, width, height, mode) {
   const page = await browser.newPage({viewport:{width,height}});
   const errors = [];
   const requests = [];
+  let pending;
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => errors.push(e.message));
   if (!live) {
     // Simulated protocol responses only. No fixture ever enters the site code.
-    await page.route('**/api/image-lab/status', route =>
-      route.fulfill({json:{configured:false,detail:'测试环境未配置模型'}}));
+    const generating = page.waitForRequest('**/api/image-lab/generate');
+    await page.route('**/api/image-lab/status', async route => {
+      await generating;
+      return route.fulfill({json:{configured:false,detail:'测试环境未配置模型'}});
+    });
   }
   await page.route('**/api/image-lab/generate', async route => {
     const data = route.request().postDataJSON();
     requests.push(data);
-    if (requests.length === 1) return route.fulfill({status:429,json:{detail:'测试占用，请重试'}});
+    if (requests.length === 1) {
+      if (!live) await page.locator('.pl-service').filter({hasText:'测试环境未配置模型'}).waitFor();
+      return route.fulfill({status:429,json:{detail:'测试占用，请重试'}});
+    }
     if (live) return route.continue();
     if (requests.length === 4) return route.fulfill({status:503,json:{detail:'测试故障'}});
-    await new Promise(resolve => setTimeout(resolve, 200));
-    const png = await page.evaluate(() => document.createElement('canvas').toDataURL());
+    await pending;
+    const imageWidth = requests.length === 5 ? 320 : 300;
+    const png = await page.evaluate(w => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      return canvas.toDataURL();
+    }, imageWidth);
     return route.fulfill({json:{...data,model:'synthetic',image:png,device:'test',
-      scheduler:'test',steps:18,guidance:7.5,sha256:String(requests.length),seconds:1,width:300,height:150}});
+      scheduler:'test',steps:18,guidance:7.5,sha256:String(requests.length),seconds:1,width:imageWidth,height:150}});
   });
   await page.goto(base + '/static/' + (mode ? 'studio.html#' + mode : 'paint.html'));
   const lab = page.locator('.pl-lab');
@@ -43,16 +55,24 @@ async function check(browser, width, height, mode) {
   const seed = lab.locator('[name=seed]');
   const status = lab.locator('.pl-message');
   const gallery = lab.locator('figure');
+  const notes = lab.locator('.pl-check textarea');
+  const report = async () => JSON.parse((await download(page, lab.locator('.pl-check button'))).toString());
   await lab.waitFor();
   const initial = await prompt.inputValue();
   await submit.click();
   await status.filter({hasText:'测试占用'}).waitFor();
   assert.equal(await prompt.inputValue(), initial);
   assert.equal(await gallery.count(), 0);
-  async function submitAndCheck(n) {
-    await submit.click();
-    assert.ok(await submit.isDisabled());
-    assert.equal(await gallery.count(), n - 1);
+  async function submitAndCheck(n, before = n - 1) {
+    // Hold synthetic images until the in-flight state has been checked on slower CI workers.
+    let release;
+    pending = new Promise(resolve => { release = resolve; });
+    try {
+      await submit.click();
+      assert.ok(await submit.isDisabled());
+      assert.equal(await gallery.count(), before);
+      if (before === 2) assert.ok(await notes.evaluate(el => el.readOnly));
+    } finally { release(); }
     await page.waitForFunction(() => !document.querySelector('.pl-form [type=submit]').disabled, null, {timeout:wait});
     assert.equal(await gallery.count(), n, await status.innerText());
     assert.ok(await gallery.last().locator('img').evaluate(img => img.naturalWidth > 0));
@@ -67,6 +87,7 @@ async function check(browser, width, height, mode) {
     assert.equal(requests.length, 2);
     await seed.fill('43');
   } else {
+    assert.equal(await seed.evaluate(el => el.readOnly), mode === 30);
     if (mode === 30) {
       await submit.click();
       assert.equal(requests.length, 2);
@@ -83,8 +104,8 @@ async function check(browser, width, height, mode) {
   assert.equal(requests[1].prompt === requests[2].prompt, mode === 31);
   const png = await download(page, gallery.first().locator('button'));
   assert.equal(png.subarray(1,4).toString(), 'PNG');
-  await lab.locator('.pl-check textarea').fill('观察两张图。');
-  const record = JSON.parse((await download(page, lab.locator('.pl-check button'))).toString());
+  await notes.fill('观察两张图。');
+  const record = await report();
   assert.equal(record.observation,'观察两张图。');
   assert.equal(record.images.length, 2);
   for (const [i, info] of record.images.entries()) {
@@ -96,11 +117,32 @@ async function check(browser, width, height, mode) {
     assert.notEqual(record.images[0].sha256, record.images[1].sha256);
     assert.match(record.images[0].model, /^nota-ai\/bk-sdm-/);
   } else {
+    page.once('dialog', d => d.dismiss());
+    await submit.click();
+    assert.equal(requests.length, 3);
+    page.once('dialog', d => d.accept());
     await submit.click();
     await status.filter({hasText:'测试故障'}).waitFor();
     assert.equal(await gallery.count(), 2);
     assert.equal(await prompt.inputValue(), requests[2].prompt);
     assert.ok(await submit.isEnabled());
+    assert.ok(await notes.isEditable());
+    assert.deepEqual(await report(), record);
+    if (mode === 31) {
+      await lab.locator('[name=factor]').selectOption('prompt');
+      assert.ok(await seed.evaluate(el => el.readOnly));
+      assert.ok(await prompt.isEditable());
+    }
+    await lab.getByText('湖上帆船', {exact:true}).click();
+    page.once('dialog', d => d.accept());
+    await submitAndCheck(2, 2);
+    const replacement = await report();
+    assert.equal(replacement.observation, '');
+    assert.deepEqual(replacement.images[0], record.images[0]);
+    assert.equal(replacement.images[1].prompt, requests[4].prompt);
+    assert.equal(replacement.images[1].seed, requests[1].seed);
+    assert.ok(await lab.locator('.pl-swipe').isHidden());
+    if (mode) assert.match(await page.textContent('#guideText'), /尺寸不同/);
     page.once('dialog', d => d.accept());
     await lab.locator('.pl-reset').click();
     assert.equal(await gallery.count(), 0);

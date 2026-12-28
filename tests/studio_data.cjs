@@ -30,7 +30,16 @@ async function check(browser, viewport) {
   assert.ok(await page.isDisabled('#sd-save'));
   await page.selectOption('[data-index="2"]', '1');
   await page.selectOption('[data-index="6"]', '1');
+  await page.selectOption('[data-index="3"]', '-1');
+  await page.selectOption('[data-index="5"]', '-1');
   await page.selectOption('[data-index="1"]', '-1');
+  await click('check');
+  assert.ok(await page.isDisabled('#sd-save'), 'three horizontal samples cannot be locked');
+  await page.selectOption('[data-index="5"]', '0');
+  await click('check');
+  assert.ok(await page.isEnabled('#sd-save'), 'four horizontal samples suffice');
+  await page.selectOption('[data-index="3"]', '0');
+  assert.ok(await page.isDisabled('#sd-save'), 'label edits require a new check');
   await click('check');
   await fit();
   await click('save');
@@ -65,6 +74,9 @@ async function check(browser, viewport) {
   assert.match(await text('#sd-trial'), /方向.*答对 6 \/ 6[\s\S]*颜色.*答对 3 \/ 6/);
   assert.equal((await images()).length, 12);
   await page.selectOption('#sd-choice', 'S17-M2');
+  await page.fill('#sd-reason', '   ');
+  await page.click('#sd-choose button');
+  assert.equal(await page.locator('#sd-reason:invalid').count(), 1);
   await page.fill('#sd-reason', '方向模型在 V 答对 6 张');
   await page.click('#sd-choose button');
   await page.reload();
@@ -87,6 +99,14 @@ async function check(browser, viewport) {
   const html = await readFile(await file.path(), 'utf8');
   assert.equal(html.match(/data:image\/png/g).length, 6);
   assert.match(html, /T02[\s\S]*S17-M2[\s\S]*复查方法[\s\S]*未测 &lt;45°&gt;/);
+  // A failed submission must not leak into another lesson's later save.
+  await page.fill('#sd-limit', '   ');
+  await page.click('#sd-share button');
+  assert.equal(await text('#sd-saved'), '');
+  assert.equal(await page.locator('#sd-limit:invalid').count(), 1);
+  await page.goto(url + 14);
+  await click('train');
+  await page.goto(url + 34);
   await page.reload();
   assert.equal(await page.inputValue('#sd-limit'), '未测 <45°> 与复合条纹');
   await fit();
@@ -98,23 +118,112 @@ async function check(browser, viewport) {
   assert.deepEqual((await counts()).slice(1,6), ['8','2','4','86','94%']);
   await page.fill('#sd-miss', '4');
   assert.match(await text('#sd-results'), /A 扣分较少/);
-  await page.selectOption('#sd-a','1');
-  assert.match(await text('#sd-results'), /无分母/);
+  for (const [threshold, ...expected] of [
+    ['0.3', 9,1,7,83,'92%','56.3%','90%'],
+    ['0.5', 8,2,4,86,'94%','66.7%','80%'],
+    ['0.7', 6,4,2,88,'94%','75%','60%'],
+    ['0.9', 2,8,1,89,'91%','66.7%','20%'],
+    ['1',   0,10,0,90,'90%','无分母','0%']
+  ]) {
+    await page.selectOption('#sd-a', threshold);
+    assert.deepEqual((await counts()).slice(1,8), expected.map(String));
+  }
+  await page.fill('#sd-miss', '0');
+  await page.fill('#sd-false', '0');
+  assert.match(await text('#sd-results'), /总扣分相同/);
   assert.equal(await page.locator('#sd-raw tbody tr').count(), 100);
   await fit();
 
   await page.goto(url + 33);
   await page.click('#sd-vote button:first-child');
   assert.match(await text('#sd-balanced'), /136[\s\S]*133[\s\S]*B 扣分更少/);
+  await page.fill('#sd-fee', '28');
+  assert.match(await text('#sd-balanced'), /两者扣分相同/);
   await page.fill('#sd-fee', '29');
   assert.match(await text('#sd-balanced'), /137[\s\S]*A 扣分更少/);
   await page.fill('#sd-light', '0');
   assert.match(await text('#sd-balanced table'), /120\/400[\s\S]*160\/400/);
   assert.match(await text('#sd-balanced .lab-result'), /B 扣分更少/);
+  await page.fill('#sd-light', '400');
+  assert.match(await text('#sd-balanced table'), /360\/400[\s\S]*380\/400/);
+  assert.match(await text('#sd-balanced .lab-result'), /A 扣分更少/);
   await fit();
   assert.deepEqual(errors, []);
   await page.close();
   console.log('Studio data checks passed at', viewport);
+}
+
+async function checkSharedProjects(browser) {
+  const context = await browser.newContext();
+  context.setDefaultTimeout(5000);
+  const first = await context.newPage(), second = await context.newPage();
+  await first.goto(url + 14);
+  await first.click('#sd-example');
+  await first.click('#sd-train');
+  await first.click('#sd-predict');
+  await first.click('#sd-experiment summary');
+
+  // Editing S17 in the older tab must preserve the other tab's new S18.
+  await second.goto(url + 13);
+  await second.click('#sd-new');
+  assert.equal(await second.inputValue('#sd-seed'), '18');
+  await second.click('#sd-collect');
+  for (const index of [2,6]) await second.selectOption(`[data-index="${index}"]`, '1');
+  await second.click('#sd-check');
+  await second.click('#sd-save');
+  for (const plan of ['换颜色', '换方向']) {
+    await first.fill('#sd-plan', plan);
+    await first.click('#sd-remember');
+  }
+  await first.reload();
+  assert.equal(await first.inputValue('#sd-plan'), '换方向');
+  await second.click('#sd-main a[href="#14"]');
+  await second.waitForSelector('#sd-train');
+  assert.equal(await second.inputValue('#sd-project'), '18');
+  assert.equal(await second.locator('#sd-project option').count(), 2);
+  await first.selectOption('#sd-project', '18');
+  await first.selectOption('#sd-mode', 'edge');
+  await first.selectOption('#sd-steps', '20');
+  await first.click('#sd-train');
+  await first.fill('#sd-angle', '43');
+  await first.click('#sd-predict');
+  assert.match(await first.innerText('#sd-answer'), /49\.95\d*%，预测为横纹/);
+  await first.fill('#sd-angle', '45');
+  assert.equal(await first.innerText('#sd-answer'), '');
+  assert.ok(await first.isDisabled('#sd-remember'));
+  await first.click('#sd-predict');
+  assert.match(await first.innerText('#sd-answer'), /没有唯一答案/);
+
+  // The stale tab must not replace an already revealed E result.
+  await first.goto(url + 15);
+  await first.click('#sd-compare');
+  await second.goto(url + 15);
+  await second.selectOption('#sd-choice', 'S18-M2');
+  await second.fill('#sd-reason', '选颜色');
+  await first.selectOption('#sd-choice', 'S18-M1');
+  await first.fill('#sd-reason', '选方向');
+  await first.click('#sd-choose button');
+  await second.click('#sd-choose button');
+  assert.match(await second.innerText('#sd-warning'), /其他页面/);
+  assert.match(await second.innerText('#sd-decision'), /已锁定 S18-M1/);
+  await first.reload();
+  assert.match(await first.innerText('#sd-decision'), /已锁定 S18-M1[\s\S]*选方向/);
+
+  await first.goto(url + 34);
+  await first.click('#sd-open-work');
+  await second.goto(url + 34);
+  let staleDownload = false;
+  second.on('download', () => { staleDownload = true; });
+  for (const page of [first, second]) {
+    await page.fill('#sd-use', 'W01');
+    await page.fill('#sd-limit', page === first ? '未测斜纹' : '旧页面的说明');
+    await page.click('#sd-share button');
+  }
+  assert.match(await second.innerText('#sd-warning'), /其他页面/);
+  assert.equal(await second.inputValue('#sd-limit'), '未测斜纹');
+  assert.equal(staleDownload, false);
+  await context.close();
+  console.log('Studio data shared projects passed');
 }
 
 (async () => {
@@ -122,6 +231,7 @@ async function check(browser, viewport) {
   try {
     await check(browser, {width:1366, height:768});
     await check(browser, {width:390, height:844});
+    await checkSharedProjects(browser);
     for (const id of [14, 15, 34]) {
       const page = await browser.newPage();
       await page.goto(url + id);

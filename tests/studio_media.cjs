@@ -16,6 +16,99 @@ async function download(page) {
   return readFile(await file.path(), 'utf8');
 }
 
+async function verifyTransitions(page, open, click) {
+  const hint = () => page.textContent('#guideText');
+  const status = page.locator('[data-status]');
+  const reply = (api, json, code = 200) => page.route('**/api/' + api,
+    route => route.fulfill({status: code, json}), {times: 1});
+
+  for (const id of [11, 26]) {
+    await open(id);
+    await page.selectOption('[data-condition]', id === 11 ? 'strong' : 'masked');
+    const text = '请勿前往A302';
+    await reply('lab', {count: 1, text, lines: [{text, box:[[0,0],[1,0],[1,1],[0,1]]}]});
+    await click('ocr');
+    await page.click('.media-line');
+    assert.equal(await page.getAttribute('.media-line', 'aria-pressed'), 'true');
+    assert.ok(await page.isVisible('[data-line-hint]'));
+    if (id === 26) {
+      await reply('courses/notice/extract', {time:'15:00', location:'A302', source:'test', model:'test', raw:'A302'});
+      const request = page.waitForRequest('**/api/courses/notice/extract');
+      await click('extract');
+      assert.deepEqual((await request).postDataJSON(), {text});
+      await page.locator('[data-answer]').filter({hasText:'没有露出新地点'}).waitFor();
+    }
+    await reply('lab', {count:0, text:'', lines:[]});
+    await click('ocr');
+    await status.filter({hasText:'没有识别到文字'}).waitFor();
+    assert.match(await hint(), /没有识别到文字/);
+    assert.equal(await page.locator('.media-line').count(), 0);
+    assert.ok(await page.isHidden('[data-line-hint]'));
+    if (id === 26) {
+      assert.ok(await page.isDisabled('[data-extract]'));
+      assert.equal(await page.textContent('[data-answer]'), '');
+    }
+    assert.match(await download(page), /RapidOCR 原文\n零行/);
+  }
+
+  // Let the student start writing while the model availability check is still pending.
+  let release;
+  const ink = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/health', async route => {
+    await ink;
+    await route.fulfill({json:{tasks:[{id:'digits',ready:true}]}});
+  }, {times:1});
+  await open(12);
+  await click('sample');
+  release();
+  await page.waitForSelector('[data-engine] option[value=digits]', {state:'attached'});
+  assert.equal(await page.inputValue('[data-engine]'), 'local');
+  await page.selectOption('[data-engine]', 'digits');
+  await reply('infer', {detail:'预测失败'}, 503);
+  await click('predict');
+  await status.filter({hasText:'预测失败'}).waitFor();
+  await reply('infer', {predictions:[{label:'7',score:0.93},{label:'1',score:0.07}]});
+  await click('predict');
+  await page.locator('.media-prediction').waitFor();
+  assert.match(await download(page), /第 1 次 · 想写 7[\s\S]*DigitNet[\s\S]*93\.0%/);
+
+  await open(28);
+  await page.fill('[data-command]', '倒计时1秒');
+  await click('parse');
+  await click('execute');
+  await page.locator('[data-log]').filter({hasText:'计时结束'}).waitFor();
+  assert.match(await page.innerText('[data-intent]'), /计时结束/);
+  assert.doesNotMatch(await hint(), /正在运行/);
+  assert.ok(await page.isDisabled('[data-stop-timer]'));
+  assert.match(await download(page), /计时结束/);
+
+  await open(27);
+  await page.fill('[data-brief=theme]', '');
+  await click('mode="simple"');
+  assert.equal(await status.innerText(), '请先填写主题。');
+  await page.fill('[data-brief=theme]', '雨后校园');
+  const api = 'courses/lesson-ten/generate';
+  const draft = {source:'test', model:'test', format:{counts:[5,5], passed:false}, raw:'雨过榕树下\r\n水滴落窗前'};
+  await reply(api, draft);
+  await click('mode="simple"');
+  await page.locator('[data-revision-status]').filter({hasText:'与原稿相同'}).waitFor();
+  await page.fill('[data-revision]', '修改了 A 稿');
+  await reply(api, {detail:'生成失败'}, 503);
+  await click('mode="detailed"');
+  await status.filter({hasText:'生成失败'}).waitFor();
+  assert.equal(await page.inputValue('[data-revision]'), '修改了 A 稿');
+  await reply(api, {...draft, raw:'榕树滴清露\n蓝伞挂窗边'});
+  await click('mode="detailed"');
+  await page.selectOption('[data-base]', 'detailed');
+  await page.fill('[data-revision]', '');
+  await page.selectOption('[data-base]', 'simple');
+  assert.equal(await page.inputValue('[data-revision]'), '修改了 A 稿');
+  await page.fill('[data-revision]', draft.raw.replace('\r\n','\n'));
+  const notes = await download(page);
+  assert.ok(notes.includes(draft.raw));
+  assert.match(notes, /未改写[\s\S]*B · 补充稿[\s\S]*手改稿已清空/);
+}
+
 async function verify(browser, viewport) {
   const page = await browser.newPage({viewport});
   const errors = [];
@@ -34,7 +127,7 @@ async function verify(browser, viewport) {
   });
   async function open(id) {
     await page.goto(base + id);
-    await page.waitForSelector('[data-media-export]', {state:'attached'});
+    await page.waitForSelector(`#lesson[data-lab="${id}"] [data-media-export]`, {state:'attached'});
     assert.ok(await page.locator('.media-lab').isVisible());
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow on ' + id);
   }
@@ -89,6 +182,7 @@ async function verify(browser, viewport) {
   console.log('Long initial stroke', ambiguous);
   console.log('Template ranking, newer first', attempts);
 
+  if (!live) await verifyTransitions(page, open, click);
   await open(28);
   await click('mic');
   await page.getByText(/麦克风未获允许/).waitFor();

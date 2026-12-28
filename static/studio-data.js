@@ -7,6 +7,23 @@
   const escape = text => String(text).replace(/[&<>"']/g, c =>
     ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
   const pct = n => n == null ? '无分母' : Number((100 * n).toFixed(1)) + '%';
+  function scoreText(score) {
+    const rounded = pct(score);
+    if (rounded !== '50%' || score === 0.5) return rounded;
+    const precise = Number((100 * score).toFixed(4));
+    if (precise !== 50) return precise + '%';
+    return score < 0.5 ? '略低于 50%' : '略高于 50%';
+  }
+
+  function requiredText(field) {
+    const value = field.value.trim();
+    if (!value) {
+      field.setCustomValidity('请输入文字，不能只填空格。');
+      field.oninput = () => field.setCustomValidity('');
+      field.reportValidity();
+    }
+    return value;
+  }
   const name = y => y ? '竖纹' : '横纹';
   const modes = {color:'颜色', edge:'方向'};
   const option = (value, label, active) =>
@@ -118,16 +135,18 @@
   }
 
   const key = 'shengshi.studio.stripes.v1';
-  let state = {projects:{}}, temporary = false;
-  try {
-    const saved = JSON.parse(localStorage.getItem(key));
+  let state = {projects:{}}, snapshot = null, temporary = false;
+  function readProjects(raw) {
+    let saved;
+    try { saved = JSON.parse(raw); } catch { return {projects:{}}; }
+    const projects = {};
     if (saved?.projects) {
       for (const project of Object.values(saved.projects)) {
-        if (validProject(project)) state.projects[project.seed] = project;
+        if (validProject(project)) projects[project.seed] = project;
       }
-      state.active = state.projects[saved.active]?.seed ?? Object.values(state.projects)[0]?.seed;
     }
-  } catch { temporary = true; }
+    return {projects, active:projects[saved?.active]?.seed ?? Object.values(projects)[0]?.seed};
+  }
 
   function validProject(p) {
     if (!p || !Number.isInteger(p.seed) || p.seed < 1 || p.seed > 9999 ||
@@ -145,12 +164,29 @@
         (!p.trial.choice || [p.trial.first, p.trial.second].includes(p.trial.choice))));
   }
 
-  function save(root) {
+  // A second lesson tab may already have locked E or W, or created another dataset.
+  function sync(write = false) {
     try {
-      localStorage.setItem(key, JSON.stringify(state));
+      const raw = localStorage.getItem(key);
+      if (raw !== snapshot) {
+        const latest = readProjects(raw);
+        const id = state.active;
+        const conflict = write && JSON.stringify(latest.projects[id]) !==
+          JSON.stringify(readProjects(snapshot).projects[id]);
+        snapshot = raw;
+        if (write && !conflict) latest.projects[id] = state.projects[id];
+        // A link to train "this dataset" should keep this tab's group.
+        if (latest.projects[id]) latest.active = id;
+        state = latest;
+        if (conflict) return false;
+      }
+      if (!write) return true;
+      const next = JSON.stringify(state);
+      localStorage.setItem(key, next);
+      snapshot = next;
       temporary = false;
     } catch { temporary = true; }
-    if ($(root, 'warning')) $(root, 'warning').hidden = !temporary;
+    return true;
   }
 
   const tally = labels => `竖纹 ${labels.filter(y => y === 1).length} 张 · 横纹 ${
@@ -163,8 +199,20 @@
 
   const hint = window.Studio.hint;
   function open(root, activity, render) {
+    sync();
     hint(root, '');
-    function refresh() { open(root, activity, render); }
+    function commit(redraw = true) {
+      const accepted = sync(true);
+      if (redraw || !accepted) open(root, activity, render);
+      else $(root, 'warning').hidden = !temporary;
+      if (!accepted) {
+        const warning = $(root, 'warning');
+        warning.hidden = false;
+        warning.textContent = '其他页面已修改这组数据，本次更改未保存。已载入最新记录，请核对。';
+        hint(root, warning.textContent);
+      }
+      return accepted;
+    }
     const projects = Object.values(state.projects);
     const p = state.projects[state.active];
     root.innerHTML = `<div class="sd-body">
@@ -179,13 +227,12 @@
     if (p) {
       $(root, 'project').onchange = event => {
         state.active = +event.target.value;
-        save(root);
-        refresh();
+        commit();
       };
-      if (activity === 13) $(root, 'new').onclick = () => collect(main, refresh);
+      if (activity === 13) $(root, 'new').onclick = () => collect(main, commit);
     }
     if (activity === 13 || (p && (activity === 14 || p.models.length))) {
-      render(main, p, refresh);
+      render(main, p, commit);
       return;
     }
     const needsModel = activity !== 14;
@@ -200,12 +247,11 @@
       if (needsModel) project.selected = train(project, 'color', 60).id;
       state.active = project.seed;
       state.projects[project.seed] = project;
-      save(root);
-      refresh();
+      commit();
     };
   }
 
-  function collect(main, refresh) {
+  function collect(main, commit) {
     hint(main, '');
     let seed = 17;
     while (state.projects[seed]) seed++;
@@ -226,8 +272,7 @@
       seed = input.valueAsNumber;
       if (state.projects[seed]) {
         state.active = seed;
-        save(main.parentElement);
-        refresh();
+        commit();
         return;
       }
       const images = samples(seed, 'T');
@@ -271,14 +316,13 @@
       saveBtn.onclick = () => {
         state.projects[seed] = {seed, labels, models:[]};
         state.active = seed;
-        save(main.parentElement);
-        refresh();
+        commit();
       };
     };
   }
 
-  register(13, (root, signal) => open(root, 13, (main, p, refresh) => {
-    if (!p) return collect(main, refresh);
+  register(13, (root, signal) => open(root, 13, (main, p, commit) => {
+    if (!p) return collect(main, commit);
     hint(main, '标签已经锁定。看一眼颜色和方向的关系，再用这组图训练。');
     const images = samples(p.seed, 'T');
     main.innerHTML = `<section class="lab-card"><h2>S${p.seed} 已核对 · ${tally(p.labels)}</h2>
@@ -299,7 +343,7 @@
     };
   }));
 
-  register(14, (root, signal) => open(root, 14, (main, p, refresh) => {
+  register(14, (root, signal) => open(root, 14, (main, p, commit) => {
     const m = currentModel(p, p.selected);
     const imgs = trainSet(p);
     main.innerHTML = `<div class="lab-grid"><section class="lab-card">
@@ -320,14 +364,13 @@
       <div id="sd-probe"></div></section></div>`;
     $(root, 'train').onclick = () => {
       p.selected = train(p, $(root, 'mode').value, +$(root, 'steps').value).id;
-      save(root);
-      refresh();
+      commit();
     };
     if (!m) {
       $(root, 'probe').innerHTML = '<p class="lab-note">先训练并保存模型，就能开始预测。</p>';
       return;
     }
-    $(root, 'model').onchange = e => { p.selected = e.target.value; save(root); refresh(); };
+    $(root, 'model').onchange = e => { p.selected = e.target.value; commit(); };
     $(root, 'probe').innerHTML = `<div class="lab-row"><label>颜色<select id="sd-ink">${
       option(1, '蓝', m.probe?.ink ?? 1) + option(0, '橙', m.probe?.ink)
     }</select></label><label>偏离竖直 <output id="sd-deg"></output>
@@ -354,22 +397,24 @@
       const pred = judge(m, img);
       const result = img.y === null ? '45° 是人为分类边界，没有唯一答案。' :
         `实际为${name(img.y)}，${pred === img.y ? '预测正确。' : '发生误判。'}`;
-      $(root, 'answer').innerHTML = `<p class="lab-result">竖纹分数 ${pct(score)}，预测为${name(pred)}。${result}
+      $(root, 'answer').innerHTML = `<p class="lab-result">竖纹分数 ${scoreText(score)}，预测为${name(pred)}。${result}
         达到 50% 就判为竖纹。</p>
         <details><summary>复算这次预测</summary>
           <p>${m.mode === 'color' ? '颜色特征取每个像素蓝色减红色的平均值，再除以 100。' :
           '把绿色通道相邻像素的绝对差分别沿横向、纵向加总，记为 X、Y。方向特征为 (X − Y) ÷ (X + Y)。'}</p>
-          <p>z ≈ ${img[m.mode].toFixed(3)} × ${m.weight.toFixed(3)} + (${m.bias.toFixed(3)})。
+          <p>z ≈ ${img[m.mode].toFixed(5)} × ${m.weight.toFixed(5)} + (${m.bias.toFixed(5)})
+          ≈ ${(m.weight * img[m.mode] + m.bias).toPrecision(4)}。
           竖纹分数 = 1 ÷ (1 + e<sup>−z</sup>)，其中 e 约为 2.718。</p>
         </details>`;
       hint(root, '保持条纹方向不变，只换颜色再预测。结论变了吗？');
       remember.disabled = false;
     }
     angle.oninput = ink.onchange = preview;
+    $(root, 'plan').oninput = () => { $(root, 'saved').textContent = ''; };
     $(root, 'predict').onclick = run;
     remember.onclick = () => {
       m.probe = {angle:+angle.value, ink:+ink.value, plan:$(root, 'plan').value};
-      save(root);
+      if (!commit(false)) return;
       $(root, 'saved').textContent = ' 已记录到 ' + m.id;
     };
     preview();
@@ -380,7 +425,7 @@
     return `<h3>${describe(m)} · 答对 ${correct(m, imgs)} / ${imgs.length}</h3>
       <div class="sd-set">${imgs.map(img => `<div>${img.id}${photo(img)}
         实际${name(img.y)}<br>预测${name(judge(m, img))}
-        <br>竖纹 ${pct(predict(m, img))}
+        <br>竖纹 ${scoreText(predict(m, img))}
         <br>${judge(m, img) === img.y ? '✓ 正确' : '<b>× 错误</b>'}</div>`).join('')}</div>`;
   }
 
@@ -388,7 +433,7 @@
     y === -1 ? ['T' + String(i + 1).padStart(2, '0')] : []).join('、') || '无'}。
     ${describe(m)}，权重 ${m.weight.toFixed(5)}，偏置 ${m.bias.toFixed(5)}。竖纹分数达到 50% 判竖纹。`;
 
-  register(15, (root, signal) => open(root, 15, (main, p, refresh) => {
+  register(15, (root, signal) => open(root, 15, (main, p, commit) => {
     const trial = p.trial;
     const baseline = currentModel(p, trial?.first ?? p.selected);
     const alternative = baseline.mode === 'color' ? 'edge' : 'color';
@@ -399,11 +444,10 @@
     if (!trial) {
       body.innerHTML = `<div class="lab-row">${modelSelect(p, baseline.id)}
         <button id="sd-compare">训练对照模型，打开 V 验证</button></div>`;
-      $(root, 'model').onchange = e => { p.selected = e.target.value; save(root); refresh(); };
+      $(root, 'model').onchange = e => { p.selected = e.target.value; commit(); };
       $(root, 'compare').onclick = () => {
         p.trial = {first:baseline.id, second:train(p, alternative, baseline.steps).id};
-        save(root);
-        refresh();
+        commit();
       };
       return;
     }
@@ -423,12 +467,11 @@
         <button>锁定选择，打开 E 最终测试</button></form>`;
       $(root, 'choose').onsubmit = e => {
         e.preventDefault();
-        const reason = $(root, 'reason').value.trim();
+        const reason = requiredText($(root, 'reason'));
         if (!reason) return;
         trial.choice = $(root, 'choice').value;
         trial.reason = reason;
-        save(root);
-        refresh();
+        if (!commit()) return;
         $(root, 'decision').scrollIntoView({block:'center'});
       };
       return;
@@ -442,7 +485,7 @@
       <a href="#34">用另外 6 张图制作作品卡 →</a>`;
   }));
 
-  register(34, (root, signal) => open(root, 34, (main, p, refresh) => {
+  register(34, (root, signal) => open(root, 34, (main, p, commit) => {
     const work = p.work;
     const m = currentModel(p, work?.model ?? p.trial?.choice ?? p.selected);
     main.innerHTML = `<section class="lab-card"><h2>条纹分类作品卡</h2>
@@ -454,8 +497,7 @@
         <button id="sd-open-work">锁定模型，预测 W 组</button></div>`;
       $(root, 'open-work').onclick = () => {
         p.work = {model:$(root, 'model').value, limit:'', use:''};
-        save(root);
-        refresh();
+        commit();
       };
       return;
     }
@@ -468,12 +510,16 @@
       <label>局限与下一步<textarea id="sd-limit" required maxlength="500" rows="2" placeholder="哪张图错了？即使全对，还有哪些情况没测过？">${escape(work.limit)}</textarea></label>
       <button>保存并下载离线作品卡</button> <span role="status" id="sd-saved"></span>
       <p class="lab-note">文件包含这组图、预测和你写的说明。可直接用浏览器打开，请勿填写个人信息。</p></form>`;
+    $(root, 'share').oninput = () => { $(root, 'saved').textContent = ''; };
     $(root, 'share').onsubmit = e => {
       e.preventDefault();
-      work.limit = $(root, 'limit').value.trim();
-      work.use = $(root, 'use').value.trim();
-      if (!work.limit || !work.use) return;
-      save(root);
+      const use = requiredText($(root, 'use'));
+      if (!use) return;
+      const limit = requiredText($(root, 'limit'));
+      if (!limit) return;
+      work.use = use;
+      work.limit = limit;
+      if (!commit(false)) return;
       $(root, 'saved').textContent = '已生成 ' + m.id + ' 作品卡';
       downloadCard(m.id, '条纹分类作品卡 ' + m.id,
         `${record}<h2>适用范围</h2><p>${escape(work.use)}</p>
