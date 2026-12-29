@@ -2,12 +2,21 @@
 (() => {
   const $ = id => document.getElementById(id);
   const {lessons,routes,source,moduleFor,remember} = window.LearningPath;
-  const groups = {
-    data: ['ml-metrics-core'],
-    media: ['voice-assistant-core', 'courses-recorder'],
-    math: ['ml-gradient-core', 'course-lesson-six-core', 'nn-neuron-core', 'nn-convolution-core',
-      'nn-embedding-core', 'nn-attention-core', 'nn-language-core', 'nn-diffusion-core', 'rl-qlearning-core'],
-    art: []
+  // A missing optional file must not prevent other lessons in the same bundle from opening.
+  const dependencies = {
+    16: ['ml-metrics-core'],
+    17: ['ml-gradient-core'],
+    18: ['course-lesson-six-core'],
+    19: ['ml-gradient-core'],
+    20: ['nn-neuron-core'],
+    21: ['nn-convolution-core'],
+    22: ['nn-embedding-core'],
+    23: ['nn-attention-core'],
+    24: ['nn-attention-core'],
+    25: ['nn-language-core'],
+    28: ['voice-assistant-core', 'courses-recorder'],
+    29: ['nn-diffusion-core'],
+    32: ['rl-qlearning-core']
   };
   const mounts = new Map();
   window.Studio = {register(id, mount) { mounts.set(id, mount); }};
@@ -27,8 +36,7 @@
   async function prepare(id) {
     const key = moduleFor(id);
     const file = key === 'art' ? 'prompt-lab' : 'studio-' + key;
-    await load(file, true);
-    for (const name of groups[key]) await load(name);
+    await Promise.all([load(file, true), ...(dependencies[id] || []).map(name => load(name))]);
     await load(file);
     if (key === 'art') return (root, signal) => window.PromptLab.mount(root, {mode:id, signal});
     if (!mounts.has(id)) throw new Error('missing activity ' + id);
@@ -46,17 +54,17 @@
     return node;
   };
   const number = i => String(i + 1).padStart(2, '0');
-  let selectedVerb;
+  let selectedVerb = '阅读';
   function tryVerb(context) {
     selectedVerb = context;
-    if (!window.NNAttentionCore) {
-      $('attention').textContent = '未载入注意力计算文件。请检查本机服务并刷新，其他实验仍可打开。';
-      return;
-    }
-    const {words, alpha, output, X} = window.NNAttentionCore.row(context, 2);
     for (const btn of document.querySelectorAll('.sentence button')) {
       btn.setAttribute('aria-pressed', String(btn.textContent === context));
     }
+    if (!window.NNAttentionCore) {
+      $('attention').textContent = '未载入注意力计算文件。点击「追踪每一步乘加」可重试，其他实验仍可打开。';
+      return;
+    }
+    const {words, alpha, output, X} = window.NNAttentionCore.row(context, 2);
     $('attention').replaceChildren();
     words.forEach((word, i) => {
       const bar = element('div', '');
@@ -70,7 +78,6 @@
     $('vectors').textContent = '图书　(' + X[2].join(', ') + ')　→　(' + output.map(n => n.toFixed(3)).join(', ') + ')';
   }
   for (const btn of document.querySelectorAll('.sentence button')) btn.onclick = () => tryVerb(btn.textContent);
-  tryVerb('阅读');
 
   let topicFilter = '';
   function filter() {
@@ -166,6 +173,7 @@
     window.scrollTo(0, 0);
     if (!current) {
       if (location.hash && location.hash !== '#courses') history.replaceState(null, '', '#courses');
+      tryVerb(selectedVerb);
       $('catalog').querySelector('h1').focus({preventScroll:true});
       return;
     }

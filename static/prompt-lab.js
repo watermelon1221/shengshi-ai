@@ -87,16 +87,17 @@
     }
     function updateControls() {
       meaning();
-      const fixed = compare && records.length;
-      prompt.readOnly = !!fixed && factor.value === 'seed';
-      seed.readOnly = !!fixed && factor.value === 'prompt';
+      const hasA = records.length > 0;
+      prompt.readOnly = hasA && compare && factor.value === 'seed';
+      seed.readOnly = hasA && (compose || (compare && factor.value === 'prompt'));
+      notes.readOnly = busy && records.length === 2;
       prompt.disabled = seed.disabled = busy;
       if (compare) factor.disabled = busy;
       for (const btn of examples.children) btn.disabled = busy || prompt.readOnly;
       reset.hidden = !records.length;
       reset.disabled = busy;
       submit.disabled = busy;
-      submit.textContent = busy ? '正在生成…' : records.length ? '生成图片 B' : '生成图片 A';
+      submit.textContent = busy ? '正在生成…' : records.length === 2 ? '替换图片 B' : records.length ? '生成图片 B' : '生成图片 A';
       form.setAttribute('aria-busy', String(busy));
     }
     function setFactor() {
@@ -122,11 +123,11 @@
     fetch('/api/image-lab/status', {signal}).then(async response => {
       if (!response.ok) throw new Error();
       const info = await response.json();
-      if (signal?.aborted || busy || records.length) return;
+      if (signal?.aborted || records.length) return;
       service.textContent = info.configured
         ? info.model + ' · ' + info.width + ' × ' + info.height + ' · ' + info.steps + ' 步，首次生成需要载入模型。'
         : info.detail;
-    }).catch(() => { if (!signal?.aborted && !busy && !records.length) service.textContent = offline; });
+    }).catch(() => { if (!signal?.aborted && !records.length) service.textContent = offline; });
     function download(name, url) {
       const a = document.createElement('a');
       a.href = url;
@@ -141,14 +142,15 @@
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     };
     function showRecords() {
-      if (inClass) window.Studio.hint(root, !records.length ? '' : records.length === 2 ?
-        '拖动分界线看同一位置，左边是 A，右边是 B。' :
-        compare ? '种子已自动更换。直接生成 B，画面会有哪些变化？' :
-        '只改一个细节，例如把 red 换成 green。再生成图片 B。');
       gallery.replaceChildren();
       const swipe = get('.pl-swipe');
-      swipe.hidden = !(compose || compare) || records.length !== 2 ||
+      swipe.hidden = !inClass || records.length !== 2 ||
         records[0].width !== records[1].width || records[0].height !== records[1].height;
+      if (inClass) window.Studio.hint(root, !records.length ? '' : records.length === 2 ?
+        (swipe.hidden ? '图片尺寸不同，无法对齐。请核对参数后重新开始对照。' :
+          '拖动分界线看同一位置，左边是 A，右边是 B。') :
+        compare ? '种子已自动更换。直接生成 B，画面会有哪些变化？' :
+        '种子已固定。只改一个细节，例如把 red 换成 green。再生成图片 B。');
       gallery.classList.toggle('pl-overlay', !swipe.hidden);
       const split = swipe.querySelector('input');
       split.value = 50;
@@ -209,6 +211,9 @@
       if (a && compose && a.prompt === data.prompt) {
         return message('请修改描述后再生成第二张，留意想改善的细节。', true);
       }
+      const replacing = records.length === 2;
+      if (replacing && notes.value.trim() &&
+          !window.confirm('生成成功后会替换图片 B 并清空这次观察。需要保留时，请先下载记录。继续吗？')) return;
       busy = true;
       controller = new AbortController();
       updateControls();
@@ -236,6 +241,7 @@
         img.src = info.image;
         await img.decode().catch(() => { throw new Error('图片数据损坏。'); });
         if (signal?.aborted) return;
+        if (replacing) notes.value = '';
         records = a ? [a, info] : [info];
         service.textContent = '本机模型 · ' + info.model;
         showRecords();

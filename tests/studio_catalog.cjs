@@ -6,6 +6,45 @@ const {chromium} = require('playwright');
 const url = 'http://127.0.0.1:' + Number(process.argv[2] || 8010);
 const images = process.argv.includes('--images');
 
+async function checkDependencies(browser) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  // An incomplete installation should only disable the lesson that needs the file.
+  for (const name of ['nn-diffusion-core', 'courses-recorder', 'ml-metrics-core', 'nn-attention-core']) {
+    await page.route('**/' + name + '.js', route => route.abort(), {times:1});
+  }
+  const open = async (id, entry) => {
+    await page.goto(url + '/static/studio.html#' + id);
+    await page.waitForSelector(`#lesson[data-lab="${id}"] #activity ${entry}`);
+  };
+  await open(17, '[name=b]');
+  await open(11, '[data-ocr]');
+  await open(13, '#sd-collect');
+  await page.click('#allLessons');
+  await page.waitForSelector('#catalog');
+  assert.match(await page.innerText('#attention'), /未载入/);
+  const organize = page.locator('.sentence button').last();
+  await organize.click();
+  assert.equal(await organize.getAttribute('aria-pressed'), 'true');
+  await page.click('.demo a');
+  assert.equal(await page.inputValue('#activity [name=verb]'), '整理');
+  await page.click('#allLessons');
+  await page.waitForSelector('#catalog');
+  assert.match(await page.innerText('#attention'), /7.4%/);
+
+  // Each group has already been mounted. A missing dependency must still be retriable.
+  for (const [id, entry] of [[29, '[name=t]'], [28, '[data-parse]'], [16, '#sd-miss']]) {
+    await page.goto(url + '/static/studio.html#' + id);
+    await page.getByRole('button', {name:'重新加载'}).click();
+    await page.waitForSelector('#activity ' + entry);
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log('OK: isolated lesson dependencies, retry and catalog recovery');
+}
+
 async function check(browser, viewport) {
   const home = await browser.newPage({viewport});
   home.setDefaultTimeout(7000);
@@ -36,10 +75,15 @@ async function check(browser, viewport) {
   await page.click('.demo a');
   await page.waitForSelector('#activity [name=verb]');
   assert.equal(await page.inputValue('#activity [name=verb]'), '整理');
+  const firstTask = await page.innerText('#guideText');
+  assert.match(firstTask, /「阅读」和「整理」之间切换/);
   assert.match(await page.innerText('#activity'), /57.6%.*7.4%/);
   const observation = '中间词的权重下降，图书的初始向量没变。';
   await page.click('#focusLab');
   await page.click('#guideSwitch');
+  assert.equal(await page.textContent('#guideText'), await page.textContent('#compareTask'));
+  await page.click('#guideSwitch');
+  assert.equal(await page.innerText('#guideText'), firstTask);
   assert.equal(await page.inputValue('#activity [name=verb]'), '整理');
   assert.equal(await page.locator('#adjacent').isVisible(), false);
   await page.keyboard.press('Escape');
@@ -58,7 +102,7 @@ async function check(browser, viewport) {
   await page.getByRole('button',{name:'重新加载'}).click();
   await page.waitForSelector('#sd-main');
   assert.equal(await page.inputValue('#notes'), '');
-  for (const id of ids) {
+  for (const [index, id] of ids.entries()) {
     if (!images && (id === 30 || id === 31)) continue;
     await page.click('#allLessons');
     const item = page.locator('.tiles a[href="#' + id + '"]');
@@ -67,6 +111,14 @@ async function check(browser, viewport) {
     await page.waitForFunction(t => document.getElementById('title').innerText === t &&
       document.querySelector('#activity :is(.lab-card,.pl-form)'), title);
     assert.equal(new URL(page.url()).hash, '#' + id);
+    const number = String(index + 1).padStart(2, '0');
+    assert.ok((await page.textContent('#theme')).startsWith('第 ' + number + ' 课'), title);
+    const adjacent = await page.locator('#adjacent a').evaluateAll(nodes => nodes.map(a => a.hash));
+    const expected = ['#' + (ids[index+1] ?? 'courses')];
+    if (index) expected.unshift('#' + ids[index-1]);
+    assert.deepEqual(adjacent, expected, title);
+    assert.equal(await page.inputValue('#notes'), id === 23 ? observation : '', title);
+    assert.equal(await page.isDisabled('#export'), id !== 23, title);
     assert.ok(await page.locator('#guideText').innerText());
     const entry = ({
       11:'[data-ocr]', 12:'[data-sample]', 13:'#sd-collect', 14:'#sd-example',
@@ -99,6 +151,7 @@ async function check(browser, viewport) {
 (async () => {
   const browser = await chromium.launch({channel:'chrome'});
   try {
+    await checkDependencies(browser);
     await check(browser,{width:1366,height:768});
     await check(browser,{width:390,height:844});
   } finally { await browser.close(); }
