@@ -67,6 +67,10 @@ SERVICE_TIMEOUT = 90
 MAX_SERVICE_BYTES = 64 * 1024
 
 
+class CourseServiceBusy(RuntimeError):
+    """The configured text service is busy and the request can be retried."""
+
+
 def _course_service(port, model, prompt, system, max_tokens, temperature):
     # Fixed loopback address. Do not use system proxies or follow redirects.
     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=SERVICE_TIMEOUT)
@@ -77,6 +81,8 @@ def _course_service(port, model, prompt, system, max_tokens, temperature):
         conn.request('POST', '/v1/chat/completions', json.dumps(body).encode(),
                      {'Content-Type': 'application/json'})
         with conn.getresponse() as response:
+            if response.status == 429:
+                raise CourseServiceBusy
             if response.status != 200:
                 raise RuntimeError(f'本机文本服务返回 HTTP {response.status}，请检查模型和服务配置。')
             data = response.read(MAX_SERVICE_BYTES + 1)

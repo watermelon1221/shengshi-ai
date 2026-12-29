@@ -26,7 +26,7 @@ def card(text):
 class CourseOCRTest(unittest.TestCase):
     @unittest.skipUnless(find_spec('rapidocr_onnxruntime'), 'Requires RapidOCR')
     def test_switch_failure_and_retry(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, ZHIJUE_DATA_DIR=tmp):
+        with tempfile.TemporaryDirectory() as tmp, patch('os.environ', dict(os.environ, ZHIJUE_DATA_DIR=tmp)):
             from app.main import app
             with TestClient(app) as client:
                 first = read_image(client, card('A203'))

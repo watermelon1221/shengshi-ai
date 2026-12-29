@@ -27,7 +27,29 @@
     // Cancel the unit factor algebraically to keep exact ranking stable under unit conversion.
     return model.normalize?{x:(p.x-r.xMin)/(r.xMax-r.xMin||1),y:(p.y-r.yMin)/(r.yMax-r.yMin||1)}:raw;
   }
-  function components(model,p,q){const a=transform(model,p),b=transform(model,q),dx=a.x-b.x,dy=a.y-b.y;return{a,b,dx,dy,squared:dx*dx+dy*dy,distance:Math.hypot(dx,dy)};}
+  // Classroom measurements are in tenths of a centimetre. Use one integer
+  // numerator so equal distances stay equal before breaking ties by row order.
+  function gridSquared(model,p,q){
+    const onGrid=v=>Number.isSafeInteger(v*10)&&v*10/10===v;
+    if(![p.x,p.y,q.x,q.y].every(onGrid))return;
+    const x=p.x*10-q.x*10,y=p.y*10-q.y*10;
+    // The unit experiment changes x only. Normalization cancels this conversion.
+    let sx=model.unit==='mm'?1:10,sy=10;
+    if(model.normalize){
+      const {xMin,xMax,yMin,yMax}=model.range;
+      if(![xMin,xMax,yMin,yMax].every(onGrid))return;
+      sx=xMax*10-xMin*10||10;
+      sy=yMax*10-yMin*10||10;
+    }
+    const numerator=(x*sy)**2+(y*sx)**2,denominator=(sx*sy)**2;
+    if(Number.isSafeInteger(numerator)&&Number.isSafeInteger(denominator))return numerator/denominator;
+  }
+  function components(model,p,q){
+    const a=transform(model,p),b=transform(model,q),dx=a.x-b.x,dy=a.y-b.y;
+    const squared=gridSquared(model,p,q);
+    if(squared===undefined)return{a,b,dx,dy,squared:dx*dx+dy*dy,distance:Math.hypot(dx,dy)};
+    return{a,b,dx,dy,squared,distance:Math.sqrt(squared)};
+  }
   function predict(model,q=probe){if(!valid(q))throw Error('输入特征无效。');const sorted=model.train.map((p,index)=>({...p,index,...components(model,p,q)})).sort((a,b)=>a.squared-b.squared||a.index-b.index),neighbors=sorted.slice(0,model.k),votes=[0,0];for(const p of neighbors)votes[p.label]++;
     return{sorted,neighbors,votes,label:votes[1]>votes[0]?1:0,support:Math.max(...votes)/model.k};
   }

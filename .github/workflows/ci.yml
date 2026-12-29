@@ -1,0 +1,77 @@
+name: Classroom regression
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check sources and preview installation
+        run: |
+          python -B tests/check_source.py
+          node tests/check_js.cjs
+          python -B tests/onboarding.py
+      - name: Check lesson logic
+        run: |
+          node tests/learning_path.cjs
+          node tests/attention_check.cjs
+          node tests/knn.cjs
+          node tests/voice_assistant.cjs
+
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - run: python -m pip install --only-binary=":all:" -r tests/requirements.txt
+      - name: API, model adapters and trial packaging
+        run: python -X utf8 -B -m unittest discover -s tests -p "test_*.py" -v
+
+  browser:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm install --prefix .local --ignore-scripts --no-audit --no-fund playwright@1.66.1
+      - name: Exercise all 24 lessons in Chrome without model weights
+        run: python -X utf8 -B tests/browser_preview.py

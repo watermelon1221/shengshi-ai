@@ -39,7 +39,7 @@ class CourseTextTest(unittest.TestCase):
         stack = ExitStack()
         cls.addClassCleanup(stack.close)
         work = stack.enter_context(tempfile.TemporaryDirectory())
-        stack.enter_context(patch.dict(os.environ, ZHIJUE_DATA_DIR=work))
+        stack.enter_context(patch('os.environ', dict(os.environ, ZHIJUE_DATA_DIR=work)))
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from app import main
         cls.client = stack.enter_context(TestClient(main.app))
@@ -49,8 +49,8 @@ class CourseTextTest(unittest.TestCase):
         stack.callback(cls.server.shutdown)
 
     def setUp(self):
-        env = patch.dict(os.environ, ZHIJUE_NOTICE_PORT='', ZHIJUE_NOTICE_MODEL='',
-                         ZHIJUE_POEM_PORT='', ZHIJUE_POEM_MODEL='')
+        env = patch('os.environ', dict(os.environ, ZHIJUE_NOTICE_PORT='', ZHIJUE_NOTICE_MODEL='',
+                                      ZHIJUE_POEM_PORT='', ZHIJUE_POEM_MODEL=''))
         env.start()
         self.addCleanup(env.stop)
         self.server.calls = []
@@ -132,6 +132,28 @@ class CourseTextTest(unittest.TestCase):
             self.assertIn('超时', result['detail'])
             self.assertNotIn('raw', result)
             gguf.assert_not_called()
+
+    def test_busy_service_allows_same_request_to_be_retried(self):
+        cases = [
+            ('NOTICE', NOTICE, {'text': '15:00 A203'}, '{"time":"15:00","location":"A203"}'),
+            ('POEM', POEM, {'mode': 'detailed', 'brief': BRIEF}, VERSE),
+        ]
+        for task, url, payload, reply in cases:
+            with self.subTest(task=task), patch('app.llm.generate') as gguf:
+                self.enable(task)
+                self.server.calls.clear()
+                self.server.status = 429
+                self.assertEqual(self.post(url, 429, **payload), {'detail': '本机正在处理另一项任务，请稍后重试。'})
+                self.assertEqual(len(self.server.calls), 1)
+
+                self.server.status = 200
+                self.server.reply['choices'][0]['message']['content'] = reply
+                result = self.post(url, **payload)
+                self.assertEqual(result['model'], 'reported-model')
+                self.assertEqual(result['raw'], reply)
+                self.assertEqual(len(self.server.calls), 2)
+                self.assertEqual(self.server.calls[0], self.server.calls[1])
+                gguf.assert_not_called()
 
     def test_service_failures(self):
         self.enable('POEM')

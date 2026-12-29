@@ -22,7 +22,9 @@ class BusyRetryTest(unittest.TestCase):
         stack = ExitStack()
         cls.addClassCleanup(stack.close)
         work = stack.enter_context(tempfile.TemporaryDirectory())
-        stack.enter_context(patch.dict(os.environ, ZHIJUE_DATA_DIR=work))
+        # Restoring all of os.environ in place can drop empty Git config
+        # values on Windows and break the packaging tests later in this run.
+        stack.enter_context(patch("os.environ", dict(os.environ, ZHIJUE_DATA_DIR=work)))
         stack.enter_context(patch.object(sys, "path", [str(ROOT), *sys.path]))
         from app import main
         cls.main = main

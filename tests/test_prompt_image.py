@@ -42,7 +42,7 @@ class PromptImageTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_missing_model(self):
-        with patch.dict(os.environ, ZHIJUE_IMAGE_MODEL=''):
+        with patch('os.environ', dict(os.environ, ZHIJUE_IMAGE_MODEL='')):
             status = self.client.get('/api/image-lab/status').json()
             self.assertFalse(status['configured'])
             result = self.client.post(self.url, json=self.payload)
@@ -51,7 +51,7 @@ class PromptImageTests(unittest.TestCase):
             self.assertIn('ZHIJUE_IMAGE_MODEL', result.json()['detail'])
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / 'bk-sdm-tiny'
-            with patch.dict(os.environ, ZHIJUE_IMAGE_MODEL=str(folder)):
+            with patch('os.environ', dict(os.environ, ZHIJUE_IMAGE_MODEL=str(folder))):
                 status = self.client.get('/api/image-lab/status').json()
                 self.assertIn('model_index.json', status['detail'])
                 self.assertNotIn(tmp, status['detail'])
