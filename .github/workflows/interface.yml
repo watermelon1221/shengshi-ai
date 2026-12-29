@@ -1,0 +1,43 @@
+name: Windows setup and interface
+
+on:
+  push:
+    paths: ['setup.cmd', 'scripts/**', 'static/**', 'tests/interface.cjs', 'tests/test_setup_cmd.py', '.github/workflows/interface.yml']
+  pull_request:
+    paths: ['setup.cmd', 'scripts/**', 'static/**', 'tests/interface.cjs', 'tests/test_setup_cmd.py', '.github/workflows/interface.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Check the Windows setup launcher
+        run: python -X utf8 -B tests/test_setup_cmd.py
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm install --prefix .local --ignore-scripts --no-audit --no-fund playwright@1.66.1
+      - name: Check touch navigation, speech recognition and workshop recovery
+        shell: python
+        run: |
+          import os, subprocess, sys, threading
+          from http.server import ThreadingHTTPServer
+          sys.path.insert(0, os.getcwd())
+          from scripts.preview import Preview
+          os.environ["NODE_PATH"] = os.path.abspath(".local/node_modules")
+          with ThreadingHTTPServer(("127.0.0.1", 0), Preview) as server:
+              threading.Thread(target=server.serve_forever, daemon=True).start()
+              try:
+                  subprocess.run(["node", "tests/interface.cjs", str(server.server_port)], check=True)
+              finally:
+                  server.shutdown()

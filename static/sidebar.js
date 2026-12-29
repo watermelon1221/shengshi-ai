@@ -42,6 +42,12 @@
     });
   }
   toggle.addEventListener('click', () => setOpen(!opened));
+  sidebar.addEventListener('click', event => {
+    const item = event.target.closest('button.secondary-item');
+    if (item && (event.pointerType === 'touch' || window.matchMedia('(max-width: 720px)').matches)) {
+      setOpen(false);
+    }
+  });
   dimmer.addEventListener('click', () => setOpen(false, true));
   document.querySelector('.primary-nav')?.addEventListener('click', () => setOpen(false));
   document.addEventListener('pointerdown', event => {
