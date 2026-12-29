@@ -1,6 +1,6 @@
 # 省实 AI 教学实验室
 
-面向高中生的 AI 教学网站。基于 Windows 便携版 v1.86.43 开发，包含 4 个课程系列、72 个课程单元、48 个体验入口、数据集和训练工作坊。
+面向高中生的 AI 教学网站。当前「课程路线」包含 5 个单元、24 节动手实验。Windows 便携版 v1.86.43 的 4 个系列、72 个单元保留在「拓展讲义」中。网站还提供 48 个体验入口、数据集和 AI 训练工作坊。
 
 ## 两条教学原则
 
@@ -11,7 +11,11 @@
 
 ## 课堂试用
 
-新增的 24 项实验在「课程 → 动手学 AI」。请使用本仓库 main 分支，不要直接启动旧版便携包。按[试用说明](docs/课堂试用与复测.md)换一个动词，看看“图书”的表示发生了什么变化。这个实验只需浏览器和 Python。
+从本仓库 main 分支启动[静态预览](#只看页面改样式或讲义)，只需浏览器和 Python 3.10+。首页点「去上课」进入「课程路线」。
+
+- **按顺序学**　首次点「开始第一课」进入第 01 课「手写数字会认错吗？」。点「载入示例 7」，再点「预测并记录」。
+- **找指定实验**　点「查找课程」打开实验目录。按[试用说明](docs/课堂试用与复测.md)换一个动词，进入第 17 课「词语怎样借用上下文」。地址末尾的 `#23` 是固定链接标识。完整对应关系见[动手实验课表](docs/动手实验课表.md)。
+- **找原版讲义**　在「课程路线」下方的「拓展讲义」按系列点「查看课表」。各系列独立编号，例如「神经网络与生成」第 16 课包含注意力和 Transformer 的 Python 练习。
 
 ## 参与项目
 
@@ -21,7 +25,7 @@
 
 **[下载无模型便携包 · Windows x64（467 MiB，推荐）](https://github.com/xnftrone/shengshi-ai/releases/download/portable-v1.86.43/shengshi-ai-portable-v1.86.43-windows-x64-no-models.zip)** · [独立模型包（1.51 GiB）](https://github.com/xnftrone/shengshi-ai/releases/download/portable-v1.86.43/shengshi-ai-models-v1.86.43.zip) · [原版完整包（1.97 GiB）](https://github.com/xnftrone/shengshi-ai/releases/download/portable-v1.86.43/shengshi-ai-portable-v1.86.43-windows-x64.zip) · [版本说明与校验值](https://github.com/xnftrone/shengshi-ai/releases/tag/portable-v1.86.43)
 
-只想运行原版？下载**无模型便携包**解压后打开 `知觉AI便携版\启动网站.cmd` 即可体验全部课程、浏览器实验、Pyodide、OCR 与工作坊基础功能；需要本地大模型与视觉/语音推理时，再把**独立模型包**解压到同一目录（或直接下载原版完整包）。参与当前版本开发请先克隆仓库，再按[本地开发](#本地开发)导入资源；只做静态预览无需下载原包。
+只想运行原版？将**无模型便携包**解压后打开 `知觉AI便携版\启动网站.cmd`，可浏览原版四个课程系列，使用浏览器实验、Pyodide、OCR 与工作坊基础功能。需要本地大模型与视觉或语音推理时，再把**独立模型包**解压到同一目录，或直接下载原版完整包。上述便携包不含新增的 24 节实验。要在当前版本使用原版资源，请先克隆仓库，再按[本地开发](#本地开发)导入。
 
 ## 从哪里开始
 
@@ -51,7 +55,7 @@ cd shengshi-ai
 python scripts/preview.py
 ```
 
-打开 [静态预览](http://127.0.0.1:8010/)。不需要模型、原包或 pip 安装。可浏览页面和部分纯浏览器实验。**这是静态模式**：顶部显示服务未连接；推理、保存、训练不可用，原包中的样图、公式排版和课内 Python 依赖也未提供。完整验证请用下方环境。
+打开[静态预览](http://127.0.0.1:8010/)。无需下载原包、模型或安装 Python 依赖。页面显示「静态预览 · 未连接推理与数据服务」时，仍可用浏览器模板预测手写数字、训练条纹分类器、计算注意力和下载观察记录。OCR、语音转写、文本和图像生成、工作坊训练等需要后端服务。原包中的样图、公式排版和课内 Python 依赖也需另备。
 
 ### 需要完整后端、样图、课内 Python、训练或本地推理（Windows x64）
 
@@ -108,8 +112,9 @@ Get-FileHash "$env:USERPROFILE\Downloads\shengshi-ai-portable-v1.86.43-windows-x
 | 内容 | 入口 |
 |---|---|
 | 首页与导航 | [index.html](static/index.html)、[app.js](static/app.js)、[sidebar.js](static/sidebar.js)、[style.css](static/style.css) |
-| 课程 | [courses.js](static/courses.js)、`static/course-lesson-*`、`static/ml-*`、`static/nn-*`、`static/rl-*` |
-| 注意力与 Transformer | [讲义](static/nn-attention-content.js)、[计算](static/nn-attention-core.js)、[可视化](static/nn-attention-visual.js)、[交互](static/nn-attention.js) |
+| 课程路线与实验 | [课程总览](static/courses.js)、[课序和固定链接标识](static/learning-path.js)、[实验目录](static/studio.html)、[实验加载](static/studio.js)、`static/studio-*.js`、[生图实验](static/prompt-lab.js) |
+| 拓展讲义 | `static/course-lesson-*`、`static/ml-*`、`static/nn-*`、`static/rl-*` |
+| 拓展讲义中的注意力与 Transformer | [讲义](static/nn-attention-content.js)、[计算](static/nn-attention-core.js)、[可视化](static/nn-attention-visual.js)、[交互](static/nn-attention.js) |
 | 推理与模型 | [任务清单](app/catalog.py)、[文本模型](app/llm.py)、[文本及 OCR](app/labs.py)、[视觉](app/inference.py)、[API](app/main.py) |
 | 数据和训练 | [数据集](app/dataset_library.py)、[工作坊](app/workshop.py)、[表格](app/tabular.py) |
 
@@ -144,5 +149,5 @@ if ($LASTEXITCODE -ne 0) { throw "冒烟检查失败，请保留输出排查" }
 ```
 
 - 原包、补丁、试运行目录需分开。试运行目录应为空或尚不存在。安装先核对补丁文件和原清单指纹，再逐个校验并导入 `runtime/`、`assets/`、`checkpoints/`、`static/courses/`、`static/samples/`、`static/vendor/`。缺件或校验失败时按提示检查对应文件，换回完整的 v1.86.43 原包或补丁后重试。
-- 补丁不含模型、Git 历史、学生作品或本机服务配置。新模型、独立生图引擎和本机凭据需另外准备，放在打包目录之外。安装成功才生成 `.local/resources.ok`，试用数据只写入试运行目录的 `.local/data/`。
-- 复核首页、健康检查和手写数字示例（首选 7）。进入“神经网络与生成”第 16 课，按顺序运行三格 Python，核对实际输出。Ctrl+C 停止。换空目录即可复测，原版保持不变。
+- 补丁不含模型、Git 历史、学生作品或本机服务配置。新模型、独立生图引擎和本机凭据需另外准备，放在打包目录之外。安装成功才生成 `.local/resources.ok`。通过 `dev.cmd` 启动后，后端项目数据写入试运行目录的 `.local/data/`。上次打开的课和条纹分类项目保存在当前浏览器，下载的作品另存为文件。
+- 复核首页、健康检查和「课程路线」第 01 课的手写数字示例。回到课程总览，在「拓展讲义」的「神经网络与生成」中点「开始学习」，进入该系列第 16 课，按顺序运行三格 Python，核对实际输出。Ctrl+C 停止。换空目录和独立浏览器配置即可复测。

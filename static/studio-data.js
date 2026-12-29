@@ -348,7 +348,7 @@
     const imgs = trainSet(p);
     main.innerHTML = `<div class="lab-grid"><section class="lab-card">
       <h2>用 ${imgs.length} 张图训练</h2>
-      <p>颜色看蓝和红的差异，方向看条纹横竖。每次只选一种。</p>
+      <p>颜色特征区分蓝、橙两种条纹，方向特征看条纹横竖。每次只选一种。</p>
       <div class="lab-row"><label>特征<select id="sd-mode">${Object.entries(modes).map(([v, label]) =>
         option(v, label, m?.mode)).join('')}</select></label>
       <label>训练轮数<select id="sd-steps">${[20,60,160].map(v => option(v, v, m?.steps ?? 60)).join('')}</select></label>

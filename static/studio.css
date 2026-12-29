@@ -203,7 +203,7 @@ body.lab-only main.wrap:has(#lesson){padding:0;width:100%}
  .study-guide{flex-wrap:wrap;justify-content:space-between;gap:8px}
  #guideText{font-size:19px}
  #guideSwitch{padding:3px;font-size:16px}
- .in-lesson #theme{display:none}
+ .in-lesson #theme span{display:none}
  .lesson-head{gap:6px}
  #focusLab{font-size:16px;padding:5px 8px}
  #activity :is(td,th){font-size:16px}
@@ -223,6 +223,12 @@ body.lab-only main.wrap:has(#lesson){padding:0;width:100%}
  .lab-only .lesson-head{position:static;justify-content:end;margin:0;padding:5px 10px}
 }
 @media(max-height:580px){.lab-only .study-guide{position:static}}
+@media(max-width:420px){
+ .in-lesson .brand{display:none}
+ .in-lesson .mast .wrap{gap:8px}
+ .in-lesson .mast nav{gap:10px;font-size:14px}
+ .in-lesson #theme{font-size:15px}
+}
 
 #activity .pl-swipe{margin:0 0 14px}
 #activity .pl-swipe input{padding:0;width:100%;cursor:ew-resize}

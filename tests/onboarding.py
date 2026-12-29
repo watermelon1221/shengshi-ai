@@ -2,6 +2,7 @@
 import hashlib
 import http.client
 import json
+import subprocess
 import sys
 import tempfile
 import threading
@@ -23,6 +24,19 @@ class Onboarding(unittest.TestCase):
         tempdir = patch.object(tempfile, "tempdir", physical)
         tempdir.start()
         self.addCleanup(tempdir.stop)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows launcher")
+    def test_missing_runtime_points_to_available_commands(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            launcher = Path(folder) / "start.cmd"
+            launcher.write_bytes((root / "启动网站.cmd").read_bytes())
+            result = subprocess.run(["cmd.exe", "/d", "/c", "start.cmd"], cwd=folder,
+                                    input=b"\r\n", capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        for name in ("setup.cmd", "dev.cmd"):
+            self.assertTrue((root / name).is_file())
+            self.assertIn(name.encode(), result.stdout)
 
     def test_preview_is_static_only(self):
         server = preview.ThreadingHTTPServer(("127.0.0.1", 0), preview.Preview)

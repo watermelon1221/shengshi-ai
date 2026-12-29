@@ -199,14 +199,20 @@
       "一次测试只能说明模型在这批样本上的表现。作品卡要让别人看出模型依据什么、测试覆盖了什么，以及什么情况下不该依赖它。"
     ]
   };
-  for (const lesson of routes) lesson.guide=guides[lesson.id];
-  const key='shengshi.course.lastOpened';
+  routes.forEach((lesson, index) => {
+    lesson.number = String(index + 1).padStart(2, '0');
+    lesson.guide = guides[lesson.id];
+  });
+  const lastKey='shengshi.course.lastOpened';
   function last(){
-    try { return routes.find(item=>String(item.id)===localStorage.getItem(key)); }
+    try {
+      const id = localStorage.getItem(lastKey);
+      return routes.find(item=>String(item.id)===id);
+    }
     catch { return undefined; }
   }
   function remember(id){
-    try { localStorage.setItem(key,String(id)); } catch { /* 隐私模式下仍可正常打开 */ }
+    try { localStorage.setItem(lastKey,String(id)); } catch { /* 隐私模式下仍可正常打开 */ }
   }
-  window.LearningPath={lessons,routes,prerequisites,source,moduleFor,last,remember};
+  window.LearningPath={lessons,routes,prerequisites,source,moduleFor,lastKey,last,remember};
 })();

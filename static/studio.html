@@ -19,7 +19,7 @@
   </header>
   <main class="wrap" id="main">
     <section id="catalog">
-      <a class="begin-route" href="#12">第一次来？从第 01 课「手写数字会认错吗？」开始 →</a>
+      <a class="begin-route" id="beginRoute"></a>
       <section class="demo" aria-labelledby="challenge">
         <div>
           <p class="eyebrow">先试一道题　/　注意力机制</p>
@@ -40,7 +40,7 @@
       </section>
       <header class="intro">
         <div><p class="eyebrow" id="summary"></p><h2>按单元选课</h2></div>
-        <label>查找实验<input type="search" id="search" autocomplete="off" placeholder="例如，Transformer、误报"></label>
+        <label>查找实验<input type="search" id="search" autocomplete="off" placeholder="例如，第 17 课、#23、误报"></label>
       </header>
       <nav id="topics" aria-label="按主题筛选"></nav>
       <p id="matches" role="status"></p>
@@ -67,7 +67,7 @@
         <details id="reason"><summary>写下我的观察</summary>
         <label id="question" for="notes"></label>
         <textarea id="notes" rows="3" maxlength="1800" placeholder="可以记下一个数字、一处意外，或一个还没想通的问题。"></textarea>
-        <div class="lab-row"><button id="export" type="button" disabled>下载本课记录</button><span class="lab-note">只下载你写的文字。切换实验前请先保存。</span></div>
+        <div class="lab-row"><button id="export" type="button" disabled>下载本课记录</button><span class="lab-note">记录包含课号、标题、目标、问题和你的观察。刷新或关闭页面前请下载。</span></div>
         </details>
       </aside>
       <nav id="adjacent" aria-label="相邻实验"></nav>
