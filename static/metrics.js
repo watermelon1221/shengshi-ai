@@ -120,5 +120,8 @@
   $('cmShowMulti').addEventListener('click',()=>{if(active&&tab===1){multi=true;drawMulti();controls();}});$('cmPositiveClass').addEventListener('change',()=>{if(active&&tab===1){multi=false;drawMulti();controls();}});
   $('cmMultiRows').addEventListener('click',e=>{if(!active||tab!==1)return;const b=e.target.closest('[data-cm-multi]');if(!b)return;const[i,j]=b.dataset.cmMulti.split(',').map(Number);$('cmMultiCellNote').textContent=`真实是${animals[i]}，模型预测成${animals[j]}：共${multiMatrix[i][j]}个样本。${i===j?'这是对角线上的正确判断。':'这是不同类别之间的混淆。'}`;});
   window.MetricsExperience={activate(){active=true;if(!initialized)init();render();drawMulti();controls();},deactivate(){active=false;controls();}};
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)window.MetricsExperience.deactivate();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)window.MetricsExperience.deactivate();
+    else if(!root.hidden&&!$('experiencePage').hidden&&!$('helpDialog').open)window.MetricsExperience.activate();
+  });
 })();

@@ -17,20 +17,31 @@
   async function request(path,options={}){
     const currentEpoch=epoch;
     const headers={...options.headers};if(session)headers.Authorization=`Bearer ${session}`;
-    const response=await fetch(path,{...options,headers,signal:controller?.signal});
-    const value=await response.json();
+    let response;
+    try { response=await fetch(path,{...options,headers,signal:controller?.signal}); }
+    catch (error) {
+      if(error.name==='AbortError')throw error;
+      throw new Error('无法连接声纹服务，请检查本机服务后重试。');
+    }
+    const value=await window.readExperienceJSON(response);
     if(currentEpoch!==epoch)throw new DOMException('操作已取消','AbortError');
     if(!response.ok){
       if(response.status===401){session='';profiles=[];clearResult();renderProfiles();}
-      throw new Error(typeof value.detail==='string'?value.detail:'操作未完成，请重试。');
+      throw new Error(typeof value?.detail==='string'?value.detail:'操作未完成，请重试。');
     }
     return value;
   }
   async function ensureSession(){
-    if(!session){const result=await request('/api/speaker/session',{method:'POST'});session=result.session;}
+    if(session)return;
+    const result=await request('/api/speaker/session',{method:'POST'});
+    if(!result?.session)throw new Error('未能开启声纹体验，请重试。');
+    session=result.session;
   }
   async function refresh(){
-    await ensureSession();const result=await request('/api/speaker/profiles');profiles=result.profiles;renderProfiles();
+    await ensureSession();
+    const result=await request('/api/speaker/profiles');
+    if(!Array.isArray(result?.profiles))throw new Error('声纹列表读取失败，请重新刷新。');
+    profiles=result.profiles;renderProfiles();
   }
   function option(value,text){const node=document.createElement('option');node.value=value;node.textContent=text;return node;}
   function renderProfiles(){

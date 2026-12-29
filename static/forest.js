@@ -16,7 +16,11 @@
   function forest(){return tab===0?demo:tab===1?($('rfDiversity').value==='copies'?copies:demo):tab===2?(training?(training.trees.length?F.assemble(data.train,training.trees,training.opts):null):view):chosen===null?(view||demo):records[chosen].model;}
   function probe(){return tab===3?{x:Number($('rfProbeX').value),y:Number($('rfProbeY').value)}:{x:2.5,y:6.75};}
   function shown(f){return !f?0:tab===0?voteSeen:tab===3?(answered?f.trees.length:0):f.trees.length;}
-  function stop(){if(timer!==null)clearTimeout(timer);timer=null;job=null;dragging=false;}
+  function stop(){
+    if(timer!==null)clearTimeout(timer);
+    if(job==='train'&&training)$('rfTrainStatus').textContent=`训练已暂停，保留${training.trees.length}棵。点击“继续本次训练”接着长树。`;
+    timer=null;job=null;dragging=false;
+  }
   function later(fn,ms){timer=setTimeout(()=>{timer=null;if(active)fn();},ms);}
   function selectOptions(e,values,value){e.replaceChildren();for(const[v,text]of values){const o=html('option','',text);o.value=String(v);e.append(o);}e.value=String(value);}
   function plotOptions(f){
@@ -160,7 +164,7 @@
     }
     job='train';$('rfTrainStatus').textContent=`准备长树：${training.trees.length}/${training.opts.trees}棵。`;render();later(trainStep,30);
   });
-  $('rfPauseTrain').addEventListener('click',()=>{if(!active)return;stop();$('rfTrainStatus').textContent=`训练已暂停，保留${training?.trees.length||0}棵。点击“继续本次训练”接着长树。`;render();});
+  $('rfPauseTrain').addEventListener('click',()=>{if(!active)return;stop();render();});
   $('rfCancelTrain').addEventListener('click',()=>{if(!active)return;stop();training=null;$('rfTrainStatus').textContent='已放弃本次未完成的训练，之前保存的方案仍保留。';render();});
   $('rfValidate').addEventListener('click',()=>{if(!active||training||testResult!==null||records.length<2)return;for(const r of records)if(r.validation===null)r.validation=F.stats(r.model,data.validation);$('rfValidationFeedback').textContent=`已用同一份32个验证样本检查${records.length}个方案。比较成绩，在左侧圆点选定一个；独立试卷留到最后验收。`;render();});
   $('rfCompareRows').addEventListener('change',e=>{if(!active||training||testResult!==null)return;const b=e.target.closest('[data-rf-choose]'),i=Number(b?.dataset.rfChoose);if(!b||!records[i]?.validation)return;chosen=i;view=records[i].model;selectedTree=0;answered=false;$('rfValidationFeedback').textContent=`已选定方案${i+1}，验证准确率${pct(records[i].validation.accuracy)}。确认后在下方进行独立验收。`;render();});
@@ -192,5 +196,8 @@
   $('rfTreeDiagram').addEventListener('click',nodeClick);$('rfTreeDiagram').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();nodeClick(e);}});
   $('rfCloseTree').addEventListener('click',closeDialog);$('rfTreeDialog').addEventListener('close',()=>{const origin=dialogReturn;dialogReturn=null;dialogForest=null;if(active){const target=origin?.nodeMap?$('rfShowNodeTree'):origin?.record!==undefined?$('rfCompareRows').querySelector(`[data-rf-view="${origin.record}"]`):$('rfMembers').querySelector(`[data-rf-tree="${origin?.tree}"]`);target?.focus();}});
   window.ForestExperience={activate(){active=true;if(!data)init();render();},deactivate(){active=false;stop();closeDialog();controls();}};
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)window.ForestExperience.deactivate();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)window.ForestExperience.deactivate();
+    else if(!root.hidden&&!$('experiencePage').hidden&&!$('helpDialog').open)window.ForestExperience.activate();
+  });
 })();

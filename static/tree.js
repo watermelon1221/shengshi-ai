@@ -205,5 +205,8 @@
   $('dtTest').addEventListener('click',()=>{if(!active||chosen===null||testResult!==null)return;testResult=C.stats(records[chosen].model,data.test);$('dtTestFeedback').textContent=`方案${chosen+1}：独立测试准确率${pct(testResult.accuracy)}，答对${testResult.correct}/${testResult.n}。验收已完成，模型设置与选择已锁定。新水果仍可继续试。`;render();});
   $('dtRestart').addEventListener('click',()=>{if(!active)return;records=[];chosen=null;testResult=null;growth=null;growthDepth=0;viewModel=null;questionChecked=false;clearSelection();$('dtValidationFeedback').textContent='先用两种不同设置分别长树。';$('dtTestFeedback').textContent='独立试卷尚未打开。';$('dtFitFeedback').textContent='先选择深度，再长树。';$('dtGrowFeedback').textContent='树还没有开始追问。';$('dtQuestionFeedback').textContent='先拖动问题线并猜一猜。';go(0);});
   window.DecisionTreeExperience={activate(){active=true;if(!data)init();render();},deactivate(){active=false;dragging=false;closeTree();controls();}};
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)window.DecisionTreeExperience.deactivate();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)window.DecisionTreeExperience.deactivate();
+    else if(!root.hidden&&!$('experiencePage').hidden&&!$('helpDialog').open)window.DecisionTreeExperience.activate();
+  });
 })();

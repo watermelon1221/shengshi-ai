@@ -35,7 +35,7 @@
   }
   function clearResult(){result=null;renderResult();status();}
   function validResult(value,texts){
-    return value&&value.reference===texts[0]&&typeof value.model==='string'&&Number.isFinite(value.elapsed_ms)&&Array.isArray(value.comparisons)&&value.comparisons.length===1&&value.comparisons[0].text===texts[1]&&Number.isFinite(value.comparisons[0].score)&&Math.abs(value.comparisons[0].score)<=1;
+    return value&&value.reference===texts[0]&&typeof value.model==='string'&&Number.isFinite(value.elapsed_ms)&&Array.isArray(value.comparisons)&&value.comparisons.length===1&&value.comparisons[0]?.text===texts[1]&&Number.isFinite(value.comparisons[0].score)&&Math.abs(value.comparisons[0].score)<=1;
   }
   async function compare(event){
     event?.preventDefault();
@@ -48,13 +48,13 @@
     status('正在比较两段文本，首次使用需要加载本机模型，请稍等。');controls();
     try{
       const response=await fetch('/api/semantic/compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texts}),signal:controller.signal});
-      const value=await response.json();if(current!==epoch||!active)return;
-      if(!response.ok)throw new Error(typeof value.detail==='string'?value.detail:'本次比较未完成，请重试。');
+      const value=await window.readExperienceJSON(response);if(current!==epoch||!active)return;
+      if(!response.ok)throw new Error(typeof value?.detail==='string'?value.detail:'本次比较未完成，请重试。');
       if(!validResult(value,texts))throw new Error('本次比较结果不完整，请重试。');
       result=value;renderResult();status('比较完成');
     }catch(error){
       if(current!==epoch||!active)return;
-      if(error.name!=='AbortError')status(error.message||'本次比较未完成，请重试。',true);
+      if(error.name!=='AbortError')status(error instanceof TypeError?'无法连接文本比较服务，请检查本机服务后重试。':error.message||'本次比较未完成，请重试。',true);
     }finally{if(current===epoch){busy=false;controller=null;controls();}}
   }
   inputs.forEach(input=>input.addEventListener('input',()=>{clearResult();controls();}));
