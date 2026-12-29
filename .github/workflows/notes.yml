@@ -1,0 +1,66 @@
+name: Supplementary lesson regression
+
+on:
+  push:
+    paths: ['scripts/preview.py', 'static/**', 'tests/notes*', 'tests/course_*.cjs', '.github/workflows/notes.yml']
+  pull_request:
+    paths: ['scripts/preview.py', 'static/**', 'tests/notes*', 'tests/course_*.cjs', '.github/workflows/notes.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chrome:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm install --prefix .local --ignore-scripts --no-audit --no-fund playwright@1.66.1
+      - name: Check lesson navigation, lazy loading and 72 classroom activities
+        shell: python
+        run: |
+          import os, subprocess, sys, threading
+          from http.server import ThreadingHTTPServer
+          sys.path.insert(0, os.getcwd())
+          from scripts.preview import Preview
+          os.environ["NODE_PATH"] = os.path.abspath(".local/node_modules")
+          class Quiet(Preview):
+              def log_message(self, *args):
+                  pass
+          with ThreadingHTTPServer(("127.0.0.1", 0), Quiet) as server:
+              threading.Thread(target=server.serve_forever, daemon=True).start()
+              try:
+                  for test in ["course_entry", "course_assets", "notes"]:
+                      subprocess.run(["node", f"tests/{test}.cjs", str(server.server_port)], check=True)
+              finally:
+                  server.shutdown()
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: >-
+          python -m pip install --only-binary=:all: "numpy>=2,<3" "matplotlib>=3.9,<4" "pandas>=2.2,<4" "scikit-learn>=1.6,<2"
+      - name: Run starter cells with CPython
+        run: python -X utf8 -B tests/notes_examples.py

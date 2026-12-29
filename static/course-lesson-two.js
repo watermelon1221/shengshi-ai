@@ -20,8 +20,8 @@
   const fields=values=>new URLSearchParams(values);
   async function request(url,options={}){
     const controller=options.signal?null:new AbortController(),timeout=controller?setTimeout(()=>controller.abort(),60000):null;
-    try{const response=await fetch(url,{...options,signal:options.signal||controller.signal}),data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'操作未完成，请重试。');return data;}
-    catch(error){if(error.name==='AbortError'&&controller)throw Error('没有及时收到保存或读取结果。素材可能已经保存，请先刷新数据核对，再决定是否重试。');throw error;}
+    try{const response=await fetch(url,{...options,signal:options.signal||controller.signal}),data=await window.CourseAssets.readJSON(response);if(!response.ok)throw Error(typeof data?.detail==='string'?data.detail:'操作未完成，请重试。');return data;}
+    catch(error){if(error.name==='AbortError'&&controller)throw Error('没有及时收到保存或读取结果。素材可能已经保存，请先刷新数据核对，再决定是否重试。');if(error.name==='TypeError')throw Error('无法连接本机服务，请检查服务后刷新核对。');throw error;}
     finally{if(timeout)clearTimeout(timeout);}
   }
   const dataset=()=>s.detail?.dataset;
@@ -65,7 +65,10 @@
     if(locked)return;readController?.abort();const token=++epoch,controller=new AbortController();readController=controller;readBusy=true;render();
     const timeout=setTimeout(()=>controller.abort(),30000);
     try{
-      const list=await request('/api/datasets',{signal:controller.signal});if(token!==epoch||!active)return;s.items=list.filter(d=>d.kind==='image');
+      const list=await request('/api/datasets',{signal:controller.signal});if(token!==epoch||!active)return;
+      if(!Array.isArray(list))throw Error('数据集列表格式有误，请刷新核对。');
+      if(s.error)status('已刷新数据集列表。');
+      s.items=list.filter(d=>d?.kind==='image');
       const id=s.selected||recall();
       if(id){
         if(!s.items.some(d=>d.id===id)){s.detail=null;s.selected='';remember('');status('上次的数据集已不存在。请选择其他图片数据集，或创建一份。',true);}
@@ -120,7 +123,7 @@
       const n=event.target.closest('button[data-l2-action]');if(!active||!n||n.disabled||locked||readBusy)return;
       const {l2Action:action,value}=n.dataset;
       if(action==='step')return next(Number(value));if(action==='next')return next(Math.min(3,s.step+1));
-      if(action==='overview'){if(canLeave())window.Courses.openOverview();return;}
+      if(action==='overview'){if(canLeave())window.Courses.openIntroOutline();return;}
       if(action==='review-page'){s.reviewIndex=Number(value);render();return;}
       if(action==='review-answer'){s.answers[s.reviewIndex]=Number(value);render();return;}
       if(action==='refresh'){stopMedia();await load();return;}

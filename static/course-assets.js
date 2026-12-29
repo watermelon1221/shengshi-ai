@@ -1,5 +1,21 @@
 'use strict';
 (() => {
+  // Keep the server's JSON details available to each lesson. A static preview
+  // or a reverse proxy can return an HTML error page instead.
+  async function readJSON(response) {
+    try {
+      return await response.json();
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      if (response.status === 503) {
+        throw new Error('课程服务暂不可用。静态预览不含推理和训练服务，请启动本机服务后重试。');
+      }
+      if (response.status === 429) throw new Error('本机忙碌，请稍后重试。');
+      throw new Error('无法读取课程数据，请检查本机服务和课程资源后重试。');
+    }
+  }
+  window.CourseAssets = {readJSON};
+
   // The outline and the attention deep link are eager. Other lessons expose the
   // same mount/deactivate contract until their own script registers the course.
   function loadAsset(template, asset) {
@@ -23,6 +39,21 @@
     });
   }
 
+  // Some labs share a computation core. A direct visit must load it first,
+  // including when another lesson has started the same download.
+  const cores = new Map();
+  function loadOnce(template, asset) {
+    const src = asset.getAttribute('src');
+    if (!src?.split('?')[0].endsWith('-core.js')) return loadAsset(template, asset);
+    if (!cores.has(src)) {
+      cores.set(src, loadAsset(template, asset).catch(error => {
+        cores.delete(src);
+        throw error;
+      }));
+    }
+    return cores.get(src);
+  }
+
   for (const template of document.querySelectorAll('template[data-course-module]')) {
     const name = template.dataset.courseModule;
     const assets = [...template.content.children];
@@ -32,7 +63,7 @@
       // A later script can depend on all earlier ones. A retry resumes at the
       // failed file, so already loaded scripts never register listeners twice.
       while (assets.length) {
-        await loadAsset(template, assets[0]);
+        await loadOnce(template, assets[0]);
         if (assets.length === 1 && window[name] === entry) {
           throw new Error(name);
         }

@@ -53,10 +53,15 @@
       try{
         const response=await fetch('/api/voice-assistant/transcribe',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body,signal:controller.signal});
         const data=await response.json();if(token!==this.epoch)return;
-        if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'语音识别失败，请重试。');
-        if(typeof data.text!=='string'||!data.text.trim())throw Error('没有识别出文字，请重试。');
+        if(!response.ok)throw Error(typeof data?.detail==='string'?data.detail:'语音识别失败，请重试。');
+        if(typeof data?.text!=='string'||!data.text.trim())throw Error('没有识别出文字，请重试。');
         this.update('idle','识别完成。先核对原始识别文字，再检查准备执行的事情。');this.onResult({text:data.text.slice(0,500),model:data.model||'本地语音模型'});
-      }catch(error){if(token===this.epoch)this.update('idle',error.name==='AbortError'?'识别超时或已取消，请重试或选择文字备用。':error.message);}
+      }catch(error){
+        if(token!==this.epoch)return;
+        const message=error.name==='AbortError'?'识别超时或已取消，请重试或选择文字备用。':
+          error instanceof SyntaxError||error instanceof TypeError?'无法使用语音识别服务，请检查本机服务或选择文字备用。':error.message;
+        this.update('idle',message);
+      }
       finally{clearTimeout(timeout);if(token===this.epoch)this.controller=null;}
     }
   }
